@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Storage;
+
+class Peralatan extends Model
+{
+    use HasFactory;
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var list<string>
+     */
+    protected $fillable = [
+        'kategori_id',
+        'kode_alat',
+        'nama_alat',
+        'slug',
+        'deskripsi',
+        'spesifikasi',
+        'stok_total',
+        'stok_tersedia',
+        'tarif_harian',
+        'kondisi',
+        'gambar',
+    ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'stok_total' => 'integer',
+            'stok_tersedia' => 'integer',
+            'tarif_harian' => 'decimal:2',
+        ];
+    }
+
+    /**
+     * Get the category that owns the equipment.
+     */
+    public function kategori(): BelongsTo
+    {
+        return $this->belongsTo(Kategori::class);
+    }
+
+    /**
+     * Get the image URL or default placeholder URL when missing.
+     */
+    public function getGambarUrlAttribute(): string
+    {
+        if (! empty($this->gambar) && Storage::disk('public')->exists($this->gambar)) {
+            return asset('storage/'.$this->gambar);
+        }
+
+        return asset('images/placeholder-peralatan.svg');
+    }
+}
