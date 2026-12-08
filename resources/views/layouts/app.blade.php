@@ -46,9 +46,9 @@
         $keranjangUrl = ($user && $user->isPublic() && Route::has('public.keranjang.index'))
             ? route('public.keranjang.index')
             : ($user ? '#' : route('login'));
-        $riwayatUrl = $user
-            ? (Route::has('riwayat.index') ? route('riwayat.index') : '#')
-            : route('login');
+        $riwayatUrl = ($user && $user->isPublic() && Route::has('public.riwayat.index'))
+            ? route('public.riwayat.index')
+            : ($user ? '#' : route('login'));
         $panduanUrl = (Route::has('home') ? route('home') : url('/')) . '#panduan-sewa';
         $cartCount = ($user && $user->isPublic()) ? $user->keranjangs()->sum('jumlah') : 0;
     @endphp
@@ -99,21 +99,18 @@
                         <li class="nav-item">
                             <a
                                 href="{{ $keranjangUrl }}"
-                                class="nav-link simpul-nav-link d-inline-flex align-items-center gap-2 {{ request()->routeIs('public.keranjang.*') ? 'active' : '' }}"
+                                class="nav-link simpul-nav-link {{ request()->routeIs('public.keranjang.*') ? 'active' : '' }}"
                             >
-                                <span>Keranjang Sewa</span>
-                                <span class="badge rounded-pill" style="background-color: var(--simpul-primary); color: #fff; font-size: 0.7rem;">
-                                    {{ $cartCount }}
-                                </span>
+                                Keranjang Sewa
                             </a>
                         </li>
                     @endauth
                     <li class="nav-item">
                         <a
                             href="{{ $riwayatUrl }}"
-                            class="nav-link simpul-nav-link {{ request()->routeIs('riwayat.*') ? 'active' : '' }}"
+                            class="nav-link simpul-nav-link {{ request()->routeIs('public.riwayat.*') ? 'active' : '' }}"
                         >
-                            Riwayat Transaksi
+                            Riwayat Sewa
                         </a>
                     </li>
                     @guest
@@ -128,7 +125,9 @@
                 <div class="d-flex align-items-center gap-2 mt-2 mt-lg-0">
                     <a href="{{ $keranjangUrl }}" class="simpul-cart-btn" title="Keranjang Sewa" aria-label="Keranjang Sewa">
                         <i class="bi bi-cart3"></i>
-                        <span class="simpul-cart-badge">{{ $cartCount }}</span>
+                        @if ($cartCount > 0)
+                            <span class="simpul-cart-badge">{{ $cartCount }}</span>
+                        @endif
                     </a>
 
                     @auth

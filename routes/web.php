@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\KatalogController;
 use App\Http\Controllers\Public\KeranjangController;
 use App\Http\Controllers\Public\PenyewaanController;
+use App\Http\Controllers\Public\RiwayatController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [KatalogController::class, 'landing'])->name('home');
@@ -41,6 +42,9 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/penyewaan/checkout', [PenyewaanController::class, 'checkout'])->name('penyewaan.checkout');
             Route::post('/penyewaan', [PenyewaanController::class, 'store'])->name('penyewaan.store');
+
+            Route::get('/riwayat', [RiwayatController::class, 'index'])->name('riwayat.index');
+            Route::get('/riwayat/{kode_transaksi}', [RiwayatController::class, 'show'])->name('riwayat.show');
         });
 
     Route::get('/admin/dashboard', function () {
