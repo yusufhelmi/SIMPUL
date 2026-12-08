@@ -204,9 +204,14 @@
                                             Stok Habis
                                         </button>
                                     @elseif (Auth::check() && Auth::user()->isPublic())
-                                        <a href="{{ $detailUrl }}" class="btn btn-simpul-primary px-3 py-2">
-                                            <i class="bi bi-cart-plus me-1"></i>Tambah ke Keranjang
-                                        </a>
+                                        <form method="POST" action="{{ route('public.keranjang.store') }}">
+                                            @csrf
+                                            <input type="hidden" name="peralatan_id" value="{{ $item->id }}">
+                                            <input type="hidden" name="jumlah" value="1">
+                                            <button type="submit" class="btn btn-simpul-primary px-3 py-2">
+                                                <i class="bi bi-cart-plus me-1"></i>Tambah ke Keranjang
+                                            </button>
+                                        </form>
                                     @else
                                         <a href="{{ route('login') }}" class="btn btn-simpul-primary px-3 py-2">
                                             <i class="bi bi-cart-plus me-1"></i>Tambah ke Keranjang

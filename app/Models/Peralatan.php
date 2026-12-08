@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
 class Peralatan extends Model
@@ -62,5 +63,21 @@ class Peralatan extends Model
         }
 
         return asset('images/placeholder-peralatan.svg');
+    }
+
+    /**
+     * Get the cart items referencing this equipment.
+     */
+    public function keranjangs(): HasMany
+    {
+        return $this->hasMany(Keranjang::class);
+    }
+
+    /**
+     * Get the rental detail items referencing this equipment.
+     */
+    public function detailPenyewaans(): HasMany
+    {
+        return $this->hasMany(DetailPenyewaan::class);
     }
 }

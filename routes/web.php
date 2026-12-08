@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\KatalogController;
+use App\Http\Controllers\Public\KeranjangController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [KatalogController::class, 'landing'])->name('home');
@@ -31,6 +32,11 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/katalog', [KatalogController::class, 'index'])->name('katalog.index');
             Route::get('/katalog/{slug}', [KatalogController::class, 'show'])->name('katalog.show');
+
+            Route::get('/keranjang', [KeranjangController::class, 'index'])->name('keranjang.index');
+            Route::post('/keranjang', [KeranjangController::class, 'store'])->name('keranjang.store');
+            Route::patch('/keranjang/{keranjang}', [KeranjangController::class, 'update'])->name('keranjang.update');
+            Route::delete('/keranjang/{keranjang}', [KeranjangController::class, 'destroy'])->name('keranjang.destroy');
         });
 
     Route::get('/admin/dashboard', function () {

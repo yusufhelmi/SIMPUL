@@ -9,7 +9,7 @@
             : route('home');
         $kategori = $peralatan->kategori;
         $kategoriUrl = $kategori ? $katalogUrl . '?kategori=' . $kategori->slug : $katalogUrl;
-        $addCartUrl = Route::has('keranjang.add') ? route('keranjang.add') : '#';
+        $addCartUrl = Route::has('public.keranjang.store') ? route('public.keranjang.store') : '#';
         $isAvailable = $peralatan->stok_tersedia > 0;
 
         $kondisiLabel = match ($peralatan->kondisi) {

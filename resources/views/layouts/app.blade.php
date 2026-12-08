@@ -43,14 +43,14 @@
         $katalogUrl = ($user && $user->isPublic() && Route::has('public.katalog.index'))
             ? route('public.katalog.index')
             : (Route::has('home') ? route('home') : url('/'));
-        $keranjangUrl = $user
-            ? (Route::has('keranjang.index') ? route('keranjang.index') : '#')
-            : route('login');
+        $keranjangUrl = ($user && $user->isPublic() && Route::has('public.keranjang.index'))
+            ? route('public.keranjang.index')
+            : ($user ? '#' : route('login'));
         $riwayatUrl = $user
             ? (Route::has('riwayat.index') ? route('riwayat.index') : '#')
             : route('login');
         $panduanUrl = (Route::has('home') ? route('home') : url('/')) . '#panduan-sewa';
-        $cartCount = count(session('keranjang', []));
+        $cartCount = ($user && $user->isPublic()) ? $user->keranjangs()->sum('jumlah') : 0;
     @endphp
 
     <nav class="navbar navbar-expand-lg simpul-navbar sticky-top">
@@ -99,7 +99,7 @@
                         <li class="nav-item">
                             <a
                                 href="{{ $keranjangUrl }}"
-                                class="nav-link simpul-nav-link d-inline-flex align-items-center gap-2 {{ request()->routeIs('keranjang.*') ? 'active' : '' }}"
+                                class="nav-link simpul-nav-link d-inline-flex align-items-center gap-2 {{ request()->routeIs('public.keranjang.*') ? 'active' : '' }}"
                             >
                                 <span>Keranjang Sewa</span>
                                 <span class="badge rounded-pill" style="background-color: var(--simpul-primary); color: #fff; font-size: 0.7rem;">

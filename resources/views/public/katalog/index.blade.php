@@ -141,7 +141,7 @@
                     $detailUrl = Route::has('public.katalog.show')
                         ? route('public.katalog.show', $item->slug)
                         : url('/public/katalog/' . $item->slug);
-                    $addCartUrl = Route::has('keranjang.add') ? route('keranjang.add') : '#';
+                    $addCartUrl = Route::has('public.keranjang.store') ? route('public.keranjang.store') : '#';
                     $isAvailable = $item->stok_tersedia > 0;
                 @endphp
                 <div class="col-12 col-md-6 col-lg-3">

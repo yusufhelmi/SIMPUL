@@ -6,6 +6,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 
@@ -66,5 +67,21 @@ class User extends Authenticatable
     public function isSuperAdmin(): bool
     {
         return $this->role === 'super_admin';
+    }
+
+    /**
+     * Get the cart items belonging to this user.
+     */
+    public function keranjangs(): HasMany
+    {
+        return $this->hasMany(Keranjang::class);
+    }
+
+    /**
+     * Get the rental transactions belonging to this user.
+     */
+    public function penyewaans(): HasMany
+    {
+        return $this->hasMany(Penyewaan::class);
     }
 }
