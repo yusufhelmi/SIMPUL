@@ -3,6 +3,7 @@
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\KatalogController;
 use App\Http\Controllers\Public\KeranjangController;
+use App\Http\Controllers\Public\PenyewaanController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [KatalogController::class, 'landing'])->name('home');
@@ -37,6 +38,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/keranjang', [KeranjangController::class, 'store'])->name('keranjang.store');
             Route::patch('/keranjang/{keranjang}', [KeranjangController::class, 'update'])->name('keranjang.update');
             Route::delete('/keranjang/{keranjang}', [KeranjangController::class, 'destroy'])->name('keranjang.destroy');
+
+            Route::get('/penyewaan/checkout', [PenyewaanController::class, 'checkout'])->name('penyewaan.checkout');
+            Route::post('/penyewaan', [PenyewaanController::class, 'store'])->name('penyewaan.store');
         });
 
     Route::get('/admin/dashboard', function () {
