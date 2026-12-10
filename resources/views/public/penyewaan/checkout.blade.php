@@ -63,6 +63,9 @@
 
     <form method="POST" action="{{ route('public.penyewaan.store') }}" id="checkoutForm" novalidate>
         @csrf
+        @foreach (old('items', $selectedIds ?? $keranjangs->pluck('id')->all()) as $selectedItemId)
+            <input type="hidden" name="items[]" value="{{ $selectedItemId }}">
+        @endforeach
 
         <div class="row g-4 align-items-start">
             {{-- Kolom Kiri: Formulir Pengajuan Sewa --}}

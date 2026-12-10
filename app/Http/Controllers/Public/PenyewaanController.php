@@ -18,18 +18,40 @@ use RuntimeException;
 class PenyewaanController extends Controller
 {
     /**
-     * Tampilkan halaman formulir pengajuan sewa (checkout) dari isi keranjang.
+     * Tampilkan halaman formulir pengajuan sewa (checkout) dari item keranjang yang dipilih.
      */
-    public function checkout(): View|RedirectResponse
+    public function checkout(Request $request): View|RedirectResponse
     {
+        $hasItemsParam = $request->has('items');
+        $selectedIds = collect((array) $request->input('items', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->values()
+            ->all();
+
+        $totalKeranjang = Keranjang::where('user_id', Auth::id())->count();
+
+        if ($totalKeranjang === 0) {
+            return redirect()
+                ->route('public.keranjang.index')
+                ->with('error', 'Keranjang penyewaan Anda masih kosong.');
+        }
+
+        if ($hasItemsParam && empty($selectedIds)) {
+            return redirect()
+                ->route('public.keranjang.index')
+                ->with('error', 'Pilih minimal 1 alat dari keranjang untuk diajukan penyewaannya.');
+        }
+
         $keranjangs = Keranjang::with('peralatan.kategori')
             ->where('user_id', Auth::id())
+            ->when($hasItemsParam, fn ($query) => $query->whereIn('id', $selectedIds))
             ->get();
 
         if ($keranjangs->isEmpty()) {
             return redirect()
                 ->route('public.keranjang.index')
-                ->with('error', 'Keranjang penyewaan Anda masih kosong.');
+                ->with('error', 'Pilih minimal 1 alat dari keranjang untuk diajukan penyewaannya.');
         }
 
         $adaStokBermasalah = $keranjangs->contains(function (Keranjang $item) {
@@ -53,12 +75,13 @@ class PenyewaanController extends Controller
         });
 
         $user = Auth::user();
+        $selectedIds = $keranjangs->pluck('id')->all();
 
-        return view('public.penyewaan.checkout', compact('keranjangs', 'totalHarian', 'user'));
+        return view('public.penyewaan.checkout', compact('keranjangs', 'totalHarian', 'user', 'selectedIds'));
     }
 
     /**
-     * Simpan pengajuan penyewaan baru secara atomik dan kosongkan keranjang pengguna.
+     * Simpan pengajuan penyewaan baru secara atomik dan hapus item yang diajukan dari keranjang.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -77,6 +100,8 @@ class PenyewaanController extends Controller
         }
 
         $validated = $request->validate([
+            'items' => ['nullable', 'array'],
+            'items.*' => ['integer'],
             'no_telp' => ['required', 'string', 'max:15'],
             'alamat' => ['required', 'string', 'max:255'],
             'tanggal_mulai' => ['required', 'date', 'after_or_equal:today'],
@@ -99,13 +124,21 @@ class PenyewaanController extends Controller
         ]);
 
         $user = Auth::user();
+        $hasItemsParam = $request->has('items');
+        $selectedIds = collect((array) $request->input('items', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->values()
+            ->all();
+
         $tanggalMulai = Carbon::parse($validated['tanggal_mulai'])->startOfDay();
         $tanggalSelesai = Carbon::parse($validated['tanggal_selesai'])->startOfDay();
         $durasiHari = $tanggalMulai->diffInDays($tanggalSelesai) + 1;
 
         try {
-            $penyewaan = DB::transaction(function () use ($user, $validated, $tanggalMulai, $tanggalSelesai, $durasiHari) {
+            $penyewaan = DB::transaction(function () use ($user, $validated, $hasItemsParam, $selectedIds, $tanggalMulai, $tanggalSelesai, $durasiHari) {
                 $keranjangs = Keranjang::where('user_id', $user->id)
+                    ->when($hasItemsParam, fn ($query) => $query->whereIn('id', $selectedIds))
                     ->lockForUpdate()
                     ->get();
 
@@ -164,7 +197,9 @@ class PenyewaanController extends Controller
                     ]);
                 }
 
-                Keranjang::where('user_id', $user->id)->delete();
+                Keranjang::where('user_id', $user->id)
+                    ->whereIn('id', $keranjangs->pluck('id'))
+                    ->delete();
 
                 return $penyewaan;
             });

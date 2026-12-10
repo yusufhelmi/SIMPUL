@@ -13,7 +13,7 @@
             <div>
                 <h1 class="simpul-catalog-title">Keranjang Sewa</h1>
                 <p class="simpul-catalog-subtitle">
-                    Kelola daftar peralatan dan jumlah unit yang akan Anda ajukan untuk penyewaan.
+                    Pilih alat yang ingin diajukan penyewaannya, atur jumlah unit, lalu lanjutkan ke formulir pengajuan.
                 </p>
             </div>
             <a href="{{ $katalogUrl }}" class="btn-simpul-outline px-3 py-2 text-nowrap">
@@ -41,6 +41,24 @@
         <div class="row g-4 align-items-start">
             {{-- Kolom Kiri: Daftar Item Keranjang --}}
             <div class="col-12 col-lg-8">
+                {{-- Bar Pilih Semua --}}
+                <div class="simpul-auth-card p-3 mb-3 d-flex justify-content-between align-items-center" style="max-width: none;">
+                    <div class="form-check mb-0">
+                        <input
+                            class="form-check-input"
+                            type="checkbox"
+                            id="selectAllCartItems"
+                            checked
+                        >
+                        <label class="form-check-label fw-semibold small" for="selectAllCartItems" style="color: var(--simpul-text);">
+                            Pilih Semua Alat ({{ $items->count() }})
+                        </label>
+                    </div>
+                    <span class="text-muted small" id="selectedCountHint">
+                        {{ $items->count() }} dari {{ $items->count() }} alat dipilih
+                    </span>
+                </div>
+
                 <div class="d-flex flex-column gap-3">
                     @foreach ($items as $item)
                         @php
@@ -55,8 +73,25 @@
                         @endphp
                         <div class="simpul-auth-card p-3 p-md-4 {{ $isItemProblematic ? 'border-danger' : '' }}" style="max-width: none;">
                             <div class="row g-3 align-items-center">
+                                {{-- Checkbox Pilih Alat --}}
+                                <div class="col-auto">
+                                    <div class="form-check mb-0">
+                                        <input
+                                            class="form-check-input simpul-cart-checkbox"
+                                            type="checkbox"
+                                            id="select-item-{{ $item->id }}"
+                                            value="{{ $item->id }}"
+                                            data-qty="{{ $item->jumlah }}"
+                                            data-rate="{{ (float) ($alat->tarif_harian ?? 0) }}"
+                                            data-problematic="{{ $isItemProblematic ? '1' : '0' }}"
+                                            aria-label="Pilih {{ $alat->nama_alat }}"
+                                            checked
+                                        >
+                                    </div>
+                                </div>
+
                                 {{-- Foto Peralatan --}}
-                                <div class="col-4 col-sm-3 col-md-2">
+                                <div class="col-3 col-sm-2">
                                     <a href="{{ route('public.katalog.show', $alat->slug) }}" class="d-block rounded-3 overflow-hidden border" style="aspect-ratio: 4 / 3; background-color: var(--simpul-hero-bg); border-color: var(--simpul-border) !important;">
                                         <img
                                             src="{{ $alat->gambar_url }}"
@@ -71,7 +106,7 @@
                                 </div>
 
                                 {{-- Informasi Alat --}}
-                                <div class="col-8 col-sm-9 col-md-5">
+                                <div class="col-7 col-sm-8 col-md-4">
                                     <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                                         <span class="badge rounded-pill px-2 py-1" style="background-color: var(--simpul-primary); color: #fff; font-size: 0.68rem;">
                                             {{ $alat->kode_alat }}
@@ -164,7 +199,7 @@
                                 <div class="alert alert-danger simpul-alert mt-3 mb-0 py-2" role="alert">
                                     <i class="bi bi-exclamation-triangle-fill me-1"></i>
                                     @if ($isOutOfStock)
-                                        Peralatan ini sedang tidak tersedia (stok habis atau rusak). Silakan hapus dari keranjang sebelum melanjutkan pengajuan.
+                                        Peralatan ini sedang tidak tersedia (stok habis atau rusak). Silakan hapus atau jangan centang item ini sebelum melanjutkan pengajuan.
                                     @else
                                         Jumlah yang diminta ({{ $item->jumlah }} unit) melebihi stok tersedia saat ini ({{ $stokTersedia }} unit). Silakan kurangi jumlah atau hapus item ini.
                                     @endif
@@ -178,58 +213,65 @@
             {{-- Kolom Kanan: Kartu Ringkasan --}}
             <div class="col-12 col-lg-4">
                 <div class="simpul-detail-card">
-                    <h2 class="h5 fw-bold mb-3" style="color: var(--simpul-text);">Ringkasan Keranjang</h2>
+                    <h2 class="h5 fw-bold mb-3" style="color: var(--simpul-text);">Ringkasan Pengajuan</h2>
 
                     <div class="simpul-detail-inner-box mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-2 small">
-                            <span style="color: var(--simpul-text-muted);">Total Jenis Alat</span>
-                            <span class="fw-bold" style="color: var(--simpul-text);">{{ $totalJenisAlat }} jenis</span>
+                            <span style="color: var(--simpul-text-muted);">Alat Dipilih</span>
+                            <span class="fw-bold" id="summaryJenisText" style="color: var(--simpul-text);">{{ $totalJenisAlat }} jenis</span>
                         </div>
                         <div class="d-flex justify-content-between align-items-center mb-2 small">
                             <span style="color: var(--simpul-text-muted);">Total Unit Disewa</span>
-                            <span class="fw-bold" style="color: var(--simpul-text);">{{ $totalUnitDisewa }} unit</span>
+                            <span class="fw-bold" id="summaryUnitText" style="color: var(--simpul-text);">{{ $totalUnitDisewa }} unit</span>
                         </div>
 
                         <hr class="my-2" style="border-color: var(--simpul-callout-border); opacity: 1;">
 
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="small fw-semibold" style="color: var(--simpul-text);">Estimasi Tarif / Hari</span>
-                            <span class="fs-5 fw-bold" style="color: var(--simpul-primary);">
+                            <span class="fs-5 fw-bold" id="summaryTarifText" style="color: var(--simpul-primary);">
                                 Rp {{ number_format($estimasiTotalHarian, 0, ',', '.') }}
                             </span>
                         </div>
                     </div>
 
-                    @if ($adaStokBermasalah)
-                        <div class="alert alert-warning simpul-alert mb-3" role="alert">
-                            <i class="bi bi-exclamation-circle-fill me-1"></i>
-                            Sesuaikan jumlah atau hapus item yang stoknya bermasalah sebelum mengajukan penyewaan.
-                        </div>
-                    @else
-                        <div class="simpul-role-callout mb-3">
-                            <i class="bi bi-info-circle me-1"></i>
-                            Biaya akhir akan dikalikan <strong>durasi hari sewa</strong> saat pengajuan penyewaan.
-                        </div>
-                    @endif
+                    <div id="summaryStockWarning" class="alert alert-warning simpul-alert mb-3 {{ $adaStokBermasalah ? '' : 'd-none' }}" role="alert">
+                        <i class="bi bi-exclamation-circle-fill me-1"></i>
+                        Sesuaikan jumlah atau hilangkan centang pada item yang stoknya bermasalah sebelum mengajukan penyewaan.
+                    </div>
 
-                    <div class="d-grid gap-2">
-                        @if ($adaStokBermasalah)
-                            <button type="button" class="btn btn-simpul-disabled py-2" disabled aria-disabled="true">
-                                <i class="bi bi-send-check me-1"></i>
-                                Ajukan Penyewaan
-                            </button>
-                        @else
-                            <a href="{{ $checkoutUrl }}" class="btn btn-simpul-primary py-2">
-                                <i class="bi bi-send-check me-1"></i>
-                                Ajukan Penyewaan
-                            </a>
-                        @endif
+                    <div id="summaryEmptySelection" class="alert alert-warning simpul-alert mb-3 d-none" role="alert">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        Pilih minimal 1 alat untuk diajukan penyewaannya.
+                    </div>
+
+                    <div id="summaryInfoCallout" class="simpul-role-callout mb-3 {{ $adaStokBermasalah ? 'd-none' : '' }}">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Alat yang tidak dicentang akan tetap tersimpan di keranjang Anda.
+                    </div>
+
+                    <form method="GET" action="{{ $checkoutUrl }}" id="checkoutSelectedForm" class="d-grid gap-2">
+                        <div id="selectedItemsInputs">
+                            @foreach ($items as $item)
+                                <input type="hidden" name="items[]" value="{{ $item->id }}">
+                            @endforeach
+                        </div>
+
+                        <button
+                            type="submit"
+                            id="checkoutSubmitBtn"
+                            class="btn py-2 {{ $adaStokBermasalah ? 'btn-simpul-disabled' : 'btn-simpul-primary' }}"
+                            {{ $adaStokBermasalah ? 'disabled aria-disabled=true' : '' }}
+                        >
+                            <i class="bi bi-send-check me-1"></i>
+                            Ajukan Penyewaan
+                        </button>
 
                         <a href="{{ $katalogUrl }}" class="btn-simpul-outline py-2">
                             <i class="bi bi-plus-circle"></i>
                             <span>Tambah Alat Lain</span>
                         </a>
-                    </div>
+                    </form>
                 </div>
             </div>
         </div>
@@ -241,6 +283,7 @@
     document.addEventListener('DOMContentLoaded', function () {
         const confirmDeleteMsg = 'Apakah Anda yakin ingin menghapus barang ini dari keranjang?';
 
+        // Kontrol ubah kuantitas
         document.querySelectorAll('.simpul-cart-qty-form').forEach(function (form) {
             const input = form.querySelector('.simpul-cart-qty-input');
             const decBtn = form.querySelector('.simpul-cart-dec');
@@ -296,6 +339,95 @@
                 form.submit();
             });
         });
+
+        // Kontrol checklist pilih alat untuk pengajuan
+        const selectAllCheckbox = document.getElementById('selectAllCartItems');
+        const itemCheckboxes = Array.from(document.querySelectorAll('.simpul-cart-checkbox'));
+        const selectedHint = document.getElementById('selectedCountHint');
+        const summaryJenis = document.getElementById('summaryJenisText');
+        const summaryUnit = document.getElementById('summaryUnitText');
+        const summaryTarif = document.getElementById('summaryTarifText');
+        const summaryStockWarning = document.getElementById('summaryStockWarning');
+        const summaryEmptySelection = document.getElementById('summaryEmptySelection');
+        const summaryInfoCallout = document.getElementById('summaryInfoCallout');
+        const selectedInputsWrap = document.getElementById('selectedItemsInputs');
+        const checkoutBtn = document.getElementById('checkoutSubmitBtn');
+
+        if (itemCheckboxes.length === 0) return;
+
+        const formatRupiah = (angka) => {
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(angka));
+        };
+
+        const syncSelection = () => {
+            let checkedCount = 0;
+            let totalUnits = 0;
+            let totalDaily = 0;
+            let hasProblematic = false;
+
+            if (selectedInputsWrap) selectedInputsWrap.innerHTML = '';
+
+            itemCheckboxes.forEach(function (cb) {
+                if (cb.checked) {
+                    checkedCount++;
+                    const qty = parseInt(cb.dataset.qty || '0', 10);
+                    const rate = parseFloat(cb.dataset.rate || '0');
+                    totalUnits += qty;
+                    totalDaily += qty * rate;
+                    if (cb.dataset.problematic === '1') {
+                        hasProblematic = true;
+                    }
+
+                    if (selectedInputsWrap) {
+                        const hidden = document.createElement('input');
+                        hidden.type = 'hidden';
+                        hidden.name = 'items[]';
+                        hidden.value = cb.value;
+                        selectedInputsWrap.appendChild(hidden);
+                    }
+                }
+            });
+
+            if (selectAllCheckbox) {
+                selectAllCheckbox.checked = checkedCount === itemCheckboxes.length;
+                selectAllCheckbox.indeterminate = checkedCount > 0 && checkedCount < itemCheckboxes.length;
+            }
+
+            if (selectedHint) {
+                selectedHint.textContent = `${checkedCount} dari ${itemCheckboxes.length} alat dipilih`;
+            }
+            if (summaryJenis) summaryJenis.textContent = `${checkedCount} jenis`;
+            if (summaryUnit) summaryUnit.textContent = `${totalUnits} unit`;
+            if (summaryTarif) summaryTarif.textContent = formatRupiah(totalDaily);
+
+            const canCheckout = checkedCount > 0 && !hasProblematic;
+
+            if (summaryStockWarning) summaryStockWarning.classList.toggle('d-none', !hasProblematic);
+            if (summaryEmptySelection) summaryEmptySelection.classList.toggle('d-none', checkedCount > 0);
+            if (summaryInfoCallout) summaryInfoCallout.classList.toggle('d-none', !canCheckout);
+
+            if (checkoutBtn) {
+                checkoutBtn.disabled = !canCheckout;
+                checkoutBtn.setAttribute('aria-disabled', canCheckout ? 'false' : 'true');
+                checkoutBtn.classList.toggle('btn-simpul-primary', canCheckout);
+                checkoutBtn.classList.toggle('btn-simpul-disabled', !canCheckout);
+            }
+        };
+
+        if (selectAllCheckbox) {
+            selectAllCheckbox.addEventListener('change', function () {
+                itemCheckboxes.forEach(function (cb) {
+                    cb.checked = selectAllCheckbox.checked;
+                });
+                syncSelection();
+            });
+        }
+
+        itemCheckboxes.forEach(function (cb) {
+            cb.addEventListener('change', syncSelection);
+        });
+
+        syncSelection();
     });
 </script>
 @endpush
