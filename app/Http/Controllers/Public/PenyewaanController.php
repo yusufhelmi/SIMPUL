@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Public;
 use App\Http\Controllers\Controller;
 use App\Models\DetailPenyewaan;
 use App\Models\Keranjang;
+use App\Models\Peralatan;
 use App\Models\Penyewaan;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
+use RuntimeException;
 
 class PenyewaanController extends Controller
 {
@@ -30,6 +32,22 @@ class PenyewaanController extends Controller
                 ->with('error', 'Keranjang penyewaan Anda masih kosong.');
         }
 
+        $adaStokBermasalah = $keranjangs->contains(function (Keranjang $item) {
+            if (! $item->peralatan) {
+                return true;
+            }
+
+            return $item->peralatan->kondisi === 'rusak'
+                || $item->peralatan->stok_tersedia <= 0
+                || $item->jumlah > $item->peralatan->stok_tersedia;
+        });
+
+        if ($adaStokBermasalah) {
+            return redirect()
+                ->route('public.keranjang.index')
+                ->with('error', 'Stok Alat Tidak Mencukupi');
+        }
+
         $totalHarian = $keranjangs->sum(function (Keranjang $item) {
             return $item->jumlah * ($item->peralatan->tarif_harian ?? 0);
         });
@@ -40,7 +58,7 @@ class PenyewaanController extends Controller
     }
 
     /**
-     * Simpan pengajuan penyewaan baru dan kosongkan keranjang pengguna.
+     * Simpan pengajuan penyewaan baru secara atomik dan kosongkan keranjang pengguna.
      */
     public function store(Request $request): RedirectResponse
     {
@@ -70,84 +88,94 @@ class PenyewaanController extends Controller
             'no_telp.max' => 'Nomor HP / WhatsApp maksimal 15 karakter.',
             'alamat.required' => 'Alamat / Asal Instansi / Gudep wajib diisi.',
             'alamat.max' => 'Alamat maksimal 255 karakter.',
-            'tanggal_mulai.required' => 'Tanggal mulai sewa wajib diisi.',
-            'tanggal_mulai.date' => 'Format tanggal mulai sewa tidak valid.',
-            'tanggal_mulai.after_or_equal' => 'Tanggal mulai sewa tidak boleh di masa lalu.',
-            'tanggal_selesai.required' => 'Tanggal selesai sewa wajib diisi.',
-            'tanggal_selesai.date' => 'Format tanggal selesai sewa tidak valid.',
-            'tanggal_selesai.after_or_equal' => 'Tanggal selesai sewa tidak boleh sebelum tanggal mulai.',
+            'tanggal_mulai.required' => 'Tanggal penyewaan tidak valid',
+            'tanggal_mulai.date' => 'Tanggal penyewaan tidak valid',
+            'tanggal_mulai.after_or_equal' => 'Tanggal penyewaan tidak valid',
+            'tanggal_selesai.required' => 'Tanggal penyewaan tidak valid',
+            'tanggal_selesai.date' => 'Tanggal penyewaan tidak valid',
+            'tanggal_selesai.after_or_equal' => 'Tanggal penyewaan tidak valid',
             'tujuan_kegiatan.required' => 'Tujuan kegiatan wajib diisi.',
             'tujuan_kegiatan.max' => 'Tujuan kegiatan maksimal 255 karakter.',
         ]);
 
         $user = Auth::user();
-        $keranjangs = Keranjang::with('peralatan')
-            ->where('user_id', $user->id)
-            ->get();
-
-        if ($keranjangs->isEmpty()) {
-            return redirect()
-                ->route('public.keranjang.index')
-                ->with('error', 'Keranjang penyewaan Anda masih kosong.');
-        }
-
-        foreach ($keranjangs as $item) {
-            if (! $item->peralatan || $item->jumlah > $item->peralatan->stok_tersedia) {
-                $namaAlat = $item->peralatan->nama_alat ?? 'Peralatan';
-                $stok = $item->peralatan->stok_tersedia ?? 0;
-
-                return redirect()
-                    ->route('public.keranjang.index')
-                    ->with('error', "Stok {$namaAlat} tidak mencukupi (tersedia {$stok} unit).");
-            }
-        }
-
         $tanggalMulai = Carbon::parse($validated['tanggal_mulai'])->startOfDay();
         $tanggalSelesai = Carbon::parse($validated['tanggal_selesai'])->startOfDay();
         $durasiHari = $tanggalMulai->diffInDays($tanggalSelesai) + 1;
 
-        $totalBiaya = $keranjangs->sum(function (Keranjang $item) use ($durasiHari) {
-            return $item->jumlah * $item->peralatan->tarif_harian * $durasiHari;
-        });
+        try {
+            $penyewaan = DB::transaction(function () use ($user, $validated, $tanggalMulai, $tanggalSelesai, $durasiHari) {
+                $keranjangs = Keranjang::where('user_id', $user->id)
+                    ->lockForUpdate()
+                    ->get();
 
-        $penyewaan = DB::transaction(function () use ($user, $validated, $keranjangs, $tanggalMulai, $tanggalSelesai, $durasiHari, $totalBiaya) {
-            $user->update([
-                'no_telp' => $validated['no_telp'],
-                'alamat' => $validated['alamat'],
-            ]);
+                if ($keranjangs->isEmpty()) {
+                    throw new RuntimeException('Keranjang penyewaan Anda masih kosong.');
+                }
 
-            $penyewaan = Penyewaan::create([
-                'kode_transaksi' => Penyewaan::generateKodeTransaksi(),
-                'user_id' => $user->id,
-                'tanggal_mulai' => $tanggalMulai->toDateString(),
-                'tanggal_selesai' => $tanggalSelesai->toDateString(),
-                'durasi_hari' => $durasiHari,
-                'tujuan_kegiatan' => $validated['tujuan_kegiatan'],
-                'catatan_penyewa' => $validated['catatan_penyewa'] ?? null,
-                'total_biaya' => $totalBiaya,
-                'denda' => 0,
-                'status' => 'menunggu_verifikasi',
-            ]);
+                $peralatans = Peralatan::whereIn('id', $keranjangs->pluck('peralatan_id'))
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-            foreach ($keranjangs as $item) {
-                $tarifSatuan = $item->peralatan->tarif_harian;
+                $totalBiaya = 0;
 
-                DetailPenyewaan::create([
-                    'penyewaan_id' => $penyewaan->id,
-                    'peralatan_id' => $item->peralatan_id,
-                    'jumlah' => $item->jumlah,
-                    'tarif_harian_satuan' => $tarifSatuan,
-                    'subtotal' => $item->jumlah * $tarifSatuan * $durasiHari,
+                foreach ($keranjangs as $item) {
+                    $peralatan = $peralatans->get($item->peralatan_id);
+
+                    if (! $peralatan || $peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia < $item->jumlah) {
+                        $namaAlat = $peralatan->nama_alat ?? 'Peralatan';
+                        $stok = $peralatan->stok_tersedia ?? 0;
+
+                        throw new RuntimeException("Stok Alat Tidak Mencukupi: {$namaAlat} (tersedia {$stok} unit).");
+                    }
+
+                    $totalBiaya += $item->jumlah * $peralatan->tarif_harian * $durasiHari;
+                }
+
+                $user->update([
+                    'no_telp' => $validated['no_telp'],
+                    'alamat' => $validated['alamat'],
                 ]);
-            }
 
-            Keranjang::where('user_id', $user->id)->delete();
+                $penyewaan = Penyewaan::create([
+                    'kode_transaksi' => Penyewaan::generateKodeTransaksi(),
+                    'user_id' => $user->id,
+                    'tanggal_mulai' => $tanggalMulai->toDateString(),
+                    'tanggal_selesai' => $tanggalSelesai->toDateString(),
+                    'durasi_hari' => $durasiHari,
+                    'tujuan_kegiatan' => $validated['tujuan_kegiatan'],
+                    'catatan_penyewa' => $validated['catatan_penyewa'] ?? null,
+                    'total_biaya' => $totalBiaya,
+                    'denda' => 0,
+                    'status' => 'menunggu_verifikasi',
+                ]);
 
-            return $penyewaan;
-        });
+                foreach ($keranjangs as $item) {
+                    $peralatan = $peralatans->get($item->peralatan_id);
+                    $tarifSatuan = $peralatan->tarif_harian;
+
+                    DetailPenyewaan::create([
+                        'penyewaan_id' => $penyewaan->id,
+                        'peralatan_id' => $item->peralatan_id,
+                        'jumlah' => $item->jumlah,
+                        'tarif_harian_satuan' => $tarifSatuan,
+                        'subtotal' => $item->jumlah * $tarifSatuan * $durasiHari,
+                    ]);
+                }
+
+                Keranjang::where('user_id', $user->id)->delete();
+
+                return $penyewaan;
+            });
+        } catch (RuntimeException $e) {
+            return redirect()
+                ->route('public.keranjang.index')
+                ->with('error', $e->getMessage());
+        }
 
         return redirect()
-            ->route('public.keranjang.index')
-            ->with('success', "Pengajuan sewa {$penyewaan->kode_transaksi} berhasil dikirim dan menunggu verifikasi pengurus.");
+            ->route('public.riwayat.show', $penyewaan->kode_transaksi)
+            ->with('success', 'Pengajuan penyewaan berhasil dikirim dan sedang menunggu verifikasi admin.');
     }
 }
