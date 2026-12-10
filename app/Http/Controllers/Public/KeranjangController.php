@@ -22,6 +22,16 @@ class KeranjangController extends Controller
             ->latest()
             ->get();
 
+        $adaStokBermasalah = $items->contains(function (Keranjang $item) {
+            if (! $item->peralatan) {
+                return true;
+            }
+
+            return $item->peralatan->kondisi === 'rusak'
+                || $item->peralatan->stok_tersedia <= 0
+                || $item->jumlah > $item->peralatan->stok_tersedia;
+        });
+
         $estimasiTotalHarian = $items->sum(function (Keranjang $item) {
             return $item->jumlah * ($item->peralatan->tarif_harian ?? 0);
         });
@@ -31,6 +41,7 @@ class KeranjangController extends Controller
 
         return view('public.keranjang.index', compact(
             'items',
+            'adaStokBermasalah',
             'estimasiTotalHarian',
             'totalJenisAlat',
             'totalUnitDisewa'
@@ -55,18 +66,18 @@ class KeranjangController extends Controller
 
         $peralatan = Peralatan::findOrFail($validated['peralatan_id']);
 
-        if ($peralatan->stok_tersedia <= 0) {
-            return back()->with('error', "Stok {$peralatan->nama_alat} sedang habis.");
+        if ($peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia <= 0) {
+            return back()->with('error', 'Jumlah unit melebihi stok yang tersedia');
         }
 
-        $keranjang = Keranjang::where('user_id', Auth::id())
+        $itemAda = Keranjang::where('user_id', Auth::id())
             ->where('peralatan_id', $peralatan->id)
             ->first();
 
-        $jumlahBaru = ($keranjang?->jumlah ?? 0) + $validated['jumlah'];
+        $totalDiminta = ($itemAda ? $itemAda->jumlah : 0) + $validated['jumlah'];
 
-        if ($jumlahBaru > $peralatan->stok_tersedia) {
-            return back()->with('error', "Jumlah {$peralatan->nama_alat} melebihi stok tersedia ({$peralatan->stok_tersedia} unit).");
+        if ($totalDiminta > $peralatan->stok_tersedia) {
+            return back()->with('error', 'Jumlah unit melebihi stok yang tersedia');
         }
 
         Keranjang::updateOrCreate(
@@ -75,11 +86,11 @@ class KeranjangController extends Controller
                 'peralatan_id' => $peralatan->id,
             ],
             [
-                'jumlah' => $jumlahBaru,
+                'jumlah' => $totalDiminta,
             ]
         );
 
-        return back()->with('success', "{$peralatan->nama_alat} berhasil ditambahkan ke keranjang sewa.");
+        return back()->with('success', 'Barang berhasil ditambahkan ke keranjang');
     }
 
     /**
@@ -87,29 +98,32 @@ class KeranjangController extends Controller
      */
     public function update(Request $request, Keranjang $keranjang): RedirectResponse
     {
-        if ($keranjang->user_id !== Auth::id()) {
-            abort(403, 'Anda tidak memiliki akses ke item keranjang ini.');
-        }
+        abort_if($keranjang->user_id !== Auth::id(), 403);
 
         $validated = $request->validate([
-            'jumlah' => ['required', 'integer', 'min:1'],
+            'jumlah' => ['required', 'integer'],
         ], [
             'jumlah.required' => 'Jumlah wajib diisi.',
-            'jumlah.integer' => 'Jumlah harus berupa angka.',
-            'jumlah.min' => 'Jumlah minimal adalah 1 unit.',
+            'jumlah.integer' => 'Jumlah harus berupa angka bulat.',
         ]);
+
+        if ($validated['jumlah'] <= 0) {
+            $keranjang->delete();
+
+            return back()->with('success', 'Barang berhasil dihapus dari keranjang');
+        }
 
         $keranjang->load('peralatan');
 
-        if ($validated['jumlah'] > $keranjang->peralatan->stok_tersedia) {
-            return back()->with('error', "Stok tersedia {$keranjang->peralatan->nama_alat} hanya {$keranjang->peralatan->stok_tersedia} unit.");
+        if (! $keranjang->peralatan || $keranjang->peralatan->kondisi === 'rusak' || $validated['jumlah'] > $keranjang->peralatan->stok_tersedia) {
+            return back()->with('error', 'Jumlah unit melebihi stok yang tersedia');
         }
 
         $keranjang->update([
             'jumlah' => $validated['jumlah'],
         ]);
 
-        return back()->with('success', "Jumlah {$keranjang->peralatan->nama_alat} berhasil diperbarui.");
+        return back()->with('success', 'Jumlah barang di keranjang berhasil diperbarui');
     }
 
     /**
@@ -117,12 +131,10 @@ class KeranjangController extends Controller
      */
     public function destroy(Keranjang $keranjang): RedirectResponse
     {
-        if ($keranjang->user_id !== Auth::id()) {
-            abort(403, 'Anda tidak memiliki akses ke item keranjang ini.');
-        }
+        abort_if($keranjang->user_id !== Auth::id(), 403);
 
         $keranjang->delete();
 
-        return back()->with('success', 'Peralatan berhasil dihapus dari keranjang sewa.');
+        return back()->with('success', 'Barang berhasil dihapus dari keranjang');
     }
 }

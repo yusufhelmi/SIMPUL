@@ -45,10 +45,15 @@
                     @foreach ($items as $item)
                         @php
                             $alat = $item->peralatan;
-                            $subtotalHarian = $item->jumlah * $alat->tarif_harian;
-                            $maxStok = max(1, (int) $alat->stok_tersedia);
+                            $subtotalHarian = $item->jumlah * ($alat->tarif_harian ?? 0);
+                            $stokTersedia = (int) ($alat->stok_tersedia ?? 0);
+                            $isRusak = ($alat->kondisi ?? '') === 'rusak';
+                            $isOutOfStock = $isRusak || $stokTersedia <= 0;
+                            $isExceedingStock = ! $isOutOfStock && $item->jumlah > $stokTersedia;
+                            $isItemProblematic = $isOutOfStock || $isExceedingStock;
+                            $atStockLimit = ! $isOutOfStock && $item->jumlah >= $stokTersedia;
                         @endphp
-                        <div class="simpul-auth-card p-3 p-md-4" style="max-width: none;">
+                        <div class="simpul-auth-card p-3 p-md-4 {{ $isItemProblematic ? 'border-danger' : '' }}" style="max-width: none;">
                             <div class="row g-3 align-items-center">
                                 {{-- Foto Peralatan --}}
                                 <div class="col-4 col-sm-3 col-md-2">
@@ -87,8 +92,8 @@
                                             Rp {{ number_format($alat->tarif_harian, 0, ',', '.') }}
                                         </span> / hari
                                         <span class="mx-1">&middot;</span>
-                                        <span class="{{ $alat->stok_tersedia > 0 ? 'text-success' : 'text-danger' }} fw-medium">
-                                            Tersedia: {{ $alat->stok_tersedia }} unit
+                                        <span class="{{ $stokTersedia > 0 && ! $isRusak ? 'text-success' : 'text-danger' }} fw-medium">
+                                            Tersedia: {{ $stokTersedia }} unit
                                         </span>
                                     </div>
                                 </div>
@@ -104,7 +109,6 @@
                                                 type="button"
                                                 class="simpul-qty-btn simpul-cart-dec"
                                                 aria-label="Kurangi jumlah"
-                                                {{ $item->jumlah <= 1 ? 'disabled' : '' }}
                                             >
                                                 &minus;
                                             </button>
@@ -114,19 +118,24 @@
                                                 name="jumlah"
                                                 class="simpul-qty-input simpul-cart-qty-input"
                                                 value="{{ $item->jumlah }}"
-                                                min="1"
-                                                max="{{ $maxStok }}"
+                                                data-prev="{{ $item->jumlah }}"
+                                                step="1"
                                                 required
                                             >
                                             <button
                                                 type="button"
-                                                class="simpul-qty-btn simpul-cart-inc"
+                                                class="simpul-qty-btn simpul-cart-inc {{ $atStockLimit ? 'opacity-50' : '' }}"
                                                 aria-label="Tambah jumlah"
-                                                {{ $item->jumlah >= $maxStok ? 'disabled' : '' }}
+                                                title="{{ $atStockLimit ? 'Sudah mencapai batas stok tersedia' : 'Tambah jumlah' }}"
                                             >
                                                 +
                                             </button>
                                         </div>
+                                        @if ($atStockLimit)
+                                            <div class="text-muted mt-1" style="font-size: 0.7rem;">
+                                                Batas stok: {{ $stokTersedia }} unit
+                                            </div>
+                                        @endif
                                     </form>
                                 </div>
 
@@ -140,7 +149,7 @@
                                     <form
                                         method="POST"
                                         action="{{ route('public.keranjang.destroy', $item->id) }}"
-                                        onsubmit="return confirm('Hapus {{ $alat->nama_alat }} dari keranjang sewa?');"
+                                        onsubmit="return confirm('Apakah Anda yakin ingin menghapus barang ini dari keranjang?');"
                                     >
                                         @csrf
                                         @method('DELETE')
@@ -150,6 +159,17 @@
                                     </form>
                                 </div>
                             </div>
+
+                            @if ($isItemProblematic)
+                                <div class="alert alert-danger simpul-alert mt-3 mb-0 py-2" role="alert">
+                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                    @if ($isOutOfStock)
+                                        Peralatan ini sedang tidak tersedia (stok habis atau rusak). Silakan hapus dari keranjang sebelum melanjutkan pengajuan.
+                                    @else
+                                        Jumlah yang diminta ({{ $item->jumlah }} unit) melebihi stok tersedia saat ini ({{ $stokTersedia }} unit). Silakan kurangi jumlah atau hapus item ini.
+                                    @endif
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -180,16 +200,31 @@
                         </div>
                     </div>
 
-                    <div class="simpul-role-callout mb-3">
-                        <i class="bi bi-info-circle me-1"></i>
-                        Biaya akhir akan dikalikan <strong>durasi hari sewa</strong> saat pengajuan penyewaan.
-                    </div>
+                    @if ($adaStokBermasalah)
+                        <div class="alert alert-warning simpul-alert mb-3" role="alert">
+                            <i class="bi bi-exclamation-circle-fill me-1"></i>
+                            Sesuaikan jumlah atau hapus item yang stoknya bermasalah sebelum mengajukan penyewaan.
+                        </div>
+                    @else
+                        <div class="simpul-role-callout mb-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Biaya akhir akan dikalikan <strong>durasi hari sewa</strong> saat pengajuan penyewaan.
+                        </div>
+                    @endif
 
                     <div class="d-grid gap-2">
-                        <a href="{{ $checkoutUrl }}" class="btn btn-simpul-primary py-2">
-                            <i class="bi bi-send-check me-1"></i>
-                            Ajukan Penyewaan
-                        </a>
+                        @if ($adaStokBermasalah)
+                            <button type="button" class="btn btn-simpul-disabled py-2" disabled aria-disabled="true">
+                                <i class="bi bi-send-check me-1"></i>
+                                Ajukan Penyewaan
+                            </button>
+                        @else
+                            <a href="{{ $checkoutUrl }}" class="btn btn-simpul-primary py-2">
+                                <i class="bi bi-send-check me-1"></i>
+                                Ajukan Penyewaan
+                            </a>
+                        @endif
+
                         <a href="{{ $katalogUrl }}" class="btn-simpul-outline py-2">
                             <i class="bi bi-plus-circle"></i>
                             <span>Tambah Alat Lain</span>
@@ -204,37 +239,61 @@
 @push('scripts')
 <script>
     document.addEventListener('DOMContentLoaded', function () {
+        const confirmDeleteMsg = 'Apakah Anda yakin ingin menghapus barang ini dari keranjang?';
+
         document.querySelectorAll('.simpul-cart-qty-form').forEach(function (form) {
             const input = form.querySelector('.simpul-cart-qty-input');
             const decBtn = form.querySelector('.simpul-cart-dec');
             const incBtn = form.querySelector('.simpul-cart-inc');
             if (!input) return;
 
-            const minVal = parseInt(input.min || '1', 10);
-            const maxVal = parseInt(input.max || '1', 10);
-
-            const submitUpdatedQty = (nextVal) => {
-                let qty = parseInt(nextVal, 10);
-                if (isNaN(qty) || qty < minVal) qty = minVal;
-                if (qty > maxVal) qty = maxVal;
-                input.value = qty;
-                form.submit();
-            };
+            const prevVal = parseInt(input.dataset.prev || input.value || '1', 10);
 
             if (decBtn) {
                 decBtn.addEventListener('click', function () {
-                    submitUpdatedQty(parseInt(input.value, 10) - 1);
+                    const current = parseInt(input.value, 10);
+                    if (isNaN(current) || current <= 1) {
+                        if (confirm(confirmDeleteMsg)) {
+                            input.value = 0;
+                            form.submit();
+                        } else {
+                            input.value = prevVal;
+                        }
+                        return;
+                    }
+
+                    input.value = current - 1;
+                    form.submit();
                 });
             }
 
             if (incBtn) {
                 incBtn.addEventListener('click', function () {
-                    submitUpdatedQty(parseInt(input.value, 10) + 1);
+                    const current = parseInt(input.value, 10);
+                    input.value = (isNaN(current) ? prevVal : current) + 1;
+                    form.submit();
                 });
             }
 
             input.addEventListener('change', function () {
-                submitUpdatedQty(input.value);
+                const val = parseInt(input.value, 10);
+                if (isNaN(val)) {
+                    input.value = prevVal;
+                    return;
+                }
+
+                if (val <= 0) {
+                    if (confirm(confirmDeleteMsg)) {
+                        input.value = 0;
+                        form.submit();
+                    } else {
+                        input.value = prevVal;
+                    }
+                    return;
+                }
+
+                input.value = val;
+                form.submit();
             });
         });
     });
