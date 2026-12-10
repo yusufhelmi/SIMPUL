@@ -45,6 +45,7 @@ Route::middleware('auth')->group(function () {
 
             Route::get('/riwayat', [RiwayatController::class, 'index'])->name('riwayat.index');
             Route::get('/riwayat/{kode_transaksi}', [RiwayatController::class, 'show'])->name('riwayat.show');
+            Route::patch('/riwayat/{kode_transaksi}/batal', [RiwayatController::class, 'cancel'])->name('riwayat.cancel');
         });
 
     Route::get('/admin/dashboard', function () {

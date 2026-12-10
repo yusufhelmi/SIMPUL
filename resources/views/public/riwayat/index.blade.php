@@ -57,29 +57,44 @@
                 </div>
 
                 <div class="col-12 col-md-2 col-lg-3 d-flex justify-content-md-end gap-2">
-                    <button type="submit" class="btn btn-simpul-primary px-3 py-2 flex-fill flex-md-grow-0">
-                        <i class="bi bi-search me-1"></i>Cari
+                    <button type="submit" class="btn btn-simpul-primary px-3 py-2 flex-fill flex-md-grow-0 text-nowrap">
+                        <i class="bi bi-search me-1"></i>Cari / Filter
                     </button>
-                    <a href="{{ route('public.riwayat.index') }}" class="btn-simpul-outline px-3 py-2 flex-fill flex-md-grow-0">
-                        Reset
-                    </a>
+                    @if (request()->filled('search') || request()->filled('status'))
+                        <a href="{{ route('public.riwayat.index') }}" class="btn-simpul-outline px-3 py-2 flex-fill flex-md-grow-0">
+                            Reset
+                        </a>
+                    @endif
                 </div>
             </div>
         </form>
     </section>
 
-    @if ($penyewaans->isEmpty())
+    @if ($totalSemuaTransaksi === 0)
         <div class="simpul-empty-state">
             <div class="simpul-empty-icon">
                 <i class="bi bi-receipt"></i>
             </div>
-            <h2 class="h5 fw-bold mb-2">Belum ada riwayat transaksi</h2>
+            <h2 class="h5 fw-bold mb-2">Belum ada riwayat transaksi penyewaan</h2>
             <p class="text-muted small mb-3">
                 Anda belum pernah mengajukan penyewaan peralatan. Mulai pilih alat yang tersedia di katalog.
             </p>
             <a href="{{ route('public.katalog.index') }}" class="btn btn-simpul-primary px-4">
                 <i class="bi bi-grid me-1"></i>
                 Lihat Katalog Alat
+            </a>
+        </div>
+    @elseif ($penyewaans->isEmpty())
+        <div class="simpul-empty-state">
+            <div class="simpul-empty-icon">
+                <i class="bi bi-search"></i>
+            </div>
+            <h2 class="h5 fw-bold mb-2">Data riwayat transaksi tidak ditemukan</h2>
+            <p class="text-muted small mb-3">
+                Tidak ada transaksi yang cocok dengan kata kunci atau filter status yang Anda pilih.
+            </p>
+            <a href="{{ route('public.riwayat.index') }}" class="btn btn-simpul-primary px-4">
+                Reset Filter
             </a>
         </div>
     @else

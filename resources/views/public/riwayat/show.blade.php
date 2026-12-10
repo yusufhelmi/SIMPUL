@@ -172,6 +172,7 @@
                             <tr class="small text-uppercase" style="color: var(--simpul-text-muted); font-size: 0.74rem;">
                                 <th class="ps-4 py-3">Peralatan</th>
                                 <th class="py-3 text-center">Jumlah</th>
+                                <th class="py-3 text-center">Durasi</th>
                                 <th class="py-3 text-end">Tarif / Hari</th>
                                 <th class="py-3 text-end">Subtotal</th>
                                 <th class="pe-4 py-3 text-end">Kondisi Kembali</th>
@@ -204,6 +205,7 @@
                                         </div>
                                     </td>
                                     <td class="py-3 text-center small fw-semibold">{{ $detail->jumlah }} unit</td>
+                                    <td class="py-3 text-center small">{{ $penyewaan->durasi_hari }} hari</td>
                                     <td class="py-3 text-end small">
                                         Rp {{ number_format($detail->tarif_harian_satuan, 0, ',', '.') }}
                                     </td>
@@ -259,6 +261,21 @@
                 </div>
 
                 <div class="d-grid gap-2">
+                    @if ($penyewaan->status === 'menunggu_verifikasi')
+                        <form
+                            method="POST"
+                            action="{{ route('public.riwayat.cancel', $penyewaan->kode_transaksi) }}"
+                            onsubmit="return confirm('Apakah Anda yakin ingin membatalkan pengajuan penyewaan ini?');"
+                        >
+                            @csrf
+                            @method('PATCH')
+                            <button type="submit" class="btn btn-outline-danger w-100 py-2 fw-semibold">
+                                <i class="bi bi-x-circle me-1"></i>
+                                Batalkan Pengajuan
+                            </button>
+                        </form>
+                    @endif
+
                     <a href="{{ route('public.riwayat.index') }}" class="btn-simpul-outline py-2">
                         <i class="bi bi-arrow-left"></i>
                         <span>Kembali ke Riwayat</span>
