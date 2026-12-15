@@ -58,7 +58,11 @@ class Peralatan extends Model
      */
     public function getGambarUrlAttribute(): string
     {
-        if (! empty($this->gambar) && Storage::disk('public')->exists($this->gambar)) {
+        if (
+            ! empty($this->gambar)
+            && Storage::disk('public')->exists($this->gambar)
+            && file_exists(public_path('storage/'.$this->gambar))
+        ) {
             return asset('storage/'.$this->gambar);
         }
 
