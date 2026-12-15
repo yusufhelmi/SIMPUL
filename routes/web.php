@@ -81,4 +81,4 @@ Route::get('/setup-simpul-db', function () {
     } catch (\Throwable $e) {
         return response('<pre>ERROR: ' . e($e->getMessage()) . '</pre>', 500);
     }
-})->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class]);
+});
