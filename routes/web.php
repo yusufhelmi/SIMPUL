@@ -58,6 +58,8 @@ Route::middleware('auth')->group(function () {
 });
 
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 Route::get('/setup-simpul-db', function () {
     abort_unless(request('token') === 'simpul2026', 403);
@@ -79,4 +81,4 @@ Route::get('/setup-simpul-db', function () {
     } catch (\Throwable $e) {
         return response('<pre>ERROR: ' . e($e->getMessage()) . '</pre>', 500);
     }
-});
+})->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class]);
