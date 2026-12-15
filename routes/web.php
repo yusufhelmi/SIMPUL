@@ -57,28 +57,4 @@ Route::middleware('auth')->group(function () {
     })->middleware('role:super_admin')->name('super_admin.dashboard');
 });
 
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Session\Middleware\StartSession;
-use Illuminate\View\Middleware\ShareErrorsFromSession;
 
-Route::get('/setup-simpul-db', function () {
-    abort_unless(request('token') === 'simpul2026', 403);
-
-    try {
-        Artisan::call('migrate', ['--seed' => true, '--force' => true]);
-        $output = Artisan::output();
-
-        try {
-            Artisan::call('storage:link');
-            $output .= "\n" . Artisan::output();
-        } catch (\Throwable $e) {
-            $output .= "\nStorage link: " . $e->getMessage();
-        }
-
-        Artisan::call('optimize:clear');
-
-        return '<pre>' . e($output) . "\nSelesai!" . '</pre>';
-    } catch (\Throwable $e) {
-        return response('<pre>ERROR: ' . e($e->getMessage()) . '</pre>', 500);
-    }
-});
