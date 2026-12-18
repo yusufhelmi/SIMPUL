@@ -113,7 +113,7 @@
                                     <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Baik</span>
                                 @elseif ($isBorrowedInternal)
                                     <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Dipinjam Internal</span>
-                                @elseif ($item->kondisi === 'rusak')
+                                @elseif (($item->sedang_maintenance ?? false) || $item->kondisi === 'rusak')
                                     <span class="simpul-admin-badge simpul-admin-badge--rusak">Maintenance</span>
                                 @else
                                     <span class="simpul-admin-badge simpul-admin-badge--muted">Kosong</span>

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\KatalogAdminController;
 use App\Http\Controllers\Admin\KeranjangInternalController;
+use App\Http\Controllers\Admin\MaintenanceAlatController;
 use App\Http\Controllers\Admin\PeminjamanInternalController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\KatalogController;
@@ -74,6 +75,11 @@ Route::middleware('auth')->group(function () {
             Route::post('/keranjang', [KeranjangInternalController::class, 'store'])->name('keranjang.store');
             Route::patch('/keranjang/{keranjangInternal}', [KeranjangInternalController::class, 'update'])->name('keranjang.update');
             Route::delete('/keranjang/{keranjangInternal}', [KeranjangInternalController::class, 'destroy'])->name('keranjang.destroy');
+
+            Route::get('/maintenance', [MaintenanceAlatController::class, 'index'])->name('maintenance.index');
+            Route::post('/maintenance', [MaintenanceAlatController::class, 'store'])->name('maintenance.store');
+            Route::patch('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'update'])->name('maintenance.update');
+            Route::delete('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'destroy'])->name('maintenance.destroy');
         });
 
     Route::get('/super-admin/dashboard', function () {

@@ -18,9 +18,14 @@ class KatalogAdminController extends Controller
     public function index(Request $request): View
     {
         $peralatans = Peralatan::with('kategori')
-            ->withExists(['detailPeminjamans as sedang_dipinjam_internal' => function ($query) {
-                $query->whereHas('peminjamanInternal', fn ($q) => $q->where('status', 'dipinjam'));
-            }])
+            ->withExists([
+                'detailPeminjamans as sedang_dipinjam_internal' => function ($query) {
+                    $query->whereHas('peminjamanInternal', fn ($q) => $q->where('status', 'dipinjam'));
+                },
+                'maintenanceAlats as sedang_maintenance' => function ($query) {
+                    $query->whereIn('status_kondisi', ['rusak', 'sedang_diperbaiki']);
+                },
+            ])
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
                 $query->where(function ($q) use ($search) {

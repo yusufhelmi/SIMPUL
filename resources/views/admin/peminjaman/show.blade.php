@@ -186,11 +186,15 @@
                         <tbody>
                             @foreach ($peminjaman->maintenanceAlats as $mnt)
                                 <tr>
-                                    <td class="fw-bold" style="color: var(--simpul-primary);">{{ $mnt->kode_maintenance }}</td>
+                                    <td class="fw-bold" style="color: var(--simpul-primary);">
+                                        <a href="{{ route('admin.maintenance.index', ['edit' => $mnt->id]) }}" class="text-decoration-none" style="color: inherit;">
+                                            {{ $mnt->kode_maintenance }}
+                                        </a>
+                                    </td>
                                     <td class="fw-semibold">{{ $mnt->peralatan?->nama_alat ?? 'Peralatan' }}</td>
                                     <td class="text-center">{{ $mnt->jumlah }} unit</td>
                                     <td style="color: var(--simpul-text-muted);">{{ $mnt->deskripsi_kerusakan }}</td>
-                                    <td class="text-end">
+                                    <td class="text-end text-nowrap">
                                         @if ($mnt->status_kondisi === 'selesai_diperbaiki')
                                             <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Selesai Diperbaiki</span>
                                         @elseif ($mnt->status_kondisi === 'sedang_diperbaiki')
@@ -198,6 +202,9 @@
                                         @else
                                             <span class="simpul-admin-badge simpul-admin-badge--rusak">Rusak</span>
                                         @endif
+                                        <a href="{{ route('admin.maintenance.index', ['edit' => $mnt->id]) }}" class="simpul-admin-detail-link ms-2">
+                                            Kelola
+                                        </a>
                                     </td>
                                 </tr>
                             @endforeach
