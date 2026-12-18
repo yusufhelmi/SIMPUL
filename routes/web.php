@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Controllers\Admin\KatalogAdminController;
+use App\Http\Controllers\Admin\KeranjangInternalController;
+use App\Http\Controllers\Admin\PeminjamanInternalController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Public\KatalogController;
 use App\Http\Controllers\Public\KeranjangController;
@@ -48,9 +51,34 @@ Route::middleware('auth')->group(function () {
             Route::patch('/riwayat/{kode_transaksi}/batal', [RiwayatController::class, 'cancel'])->name('riwayat.cancel');
         });
 
-    Route::get('/admin/dashboard', function () {
-        return view('dashboard.admin');
-    })->middleware('role:admin')->name('admin.dashboard');
+    Route::middleware('role:admin,super_admin')
+        ->prefix('admin')
+        ->name('admin.')
+        ->group(function () {
+            Route::get('/dashboard', function () {
+                return redirect()->route('admin.peminjaman.index');
+            })->name('dashboard');
+
+            Route::get('/peminjaman', [PeminjamanInternalController::class, 'index'])->name('peminjaman.index');
+            Route::get('/peminjaman/create', function () {
+                return redirect()
+                    ->route('admin.peminjaman.index')
+                    ->with('status', 'Halaman form pencatatan peminjaman internal akan diaktifkan pada tahap F-07 Bagian 2.');
+            })->name('peminjaman.create');
+            Route::get('/peminjaman/return', function () {
+                return redirect()
+                    ->route('admin.peminjaman.index')
+                    ->with('status', 'Halaman pencatatan pengembalian internal akan diaktifkan pada tahap F-08.');
+            })->name('peminjaman.return');
+
+            Route::get('/katalog', [KatalogAdminController::class, 'index'])->name('katalog.index');
+            Route::get('/katalog/{peralatan}', [KatalogAdminController::class, 'show'])->name('katalog.show');
+
+            Route::get('/keranjang', [KeranjangInternalController::class, 'index'])->name('keranjang.index');
+            Route::post('/keranjang', [KeranjangInternalController::class, 'store'])->name('keranjang.store');
+            Route::patch('/keranjang/{keranjangInternal}', [KeranjangInternalController::class, 'update'])->name('keranjang.update');
+            Route::delete('/keranjang/{keranjangInternal}', [KeranjangInternalController::class, 'destroy'])->name('keranjang.destroy');
+        });
 
     Route::get('/super-admin/dashboard', function () {
         return view('dashboard.super_admin');

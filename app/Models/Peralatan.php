@@ -84,4 +84,20 @@ class Peralatan extends Model
     {
         return $this->hasMany(DetailPenyewaan::class);
     }
+
+    /**
+     * Get the internal loan detail items referencing this equipment.
+     */
+    public function detailPeminjamans(): HasMany
+    {
+        return $this->hasMany(DetailPeminjaman::class);
+    }
+
+    /**
+     * Get the maintenance records referencing this equipment.
+     */
+    public function maintenanceAlats(): HasMany
+    {
+        return $this->hasMany(MaintenanceAlat::class);
+    }
 }

@@ -955,3 +955,452 @@ body.simpul-app-body {
     }
 }
 
+/* =========================================================
+   Sprint 2 — Admin Panel Layout & Internal Loan Views
+   ========================================================= */
+:root {
+    --simpul-admin-bg: #FAF6F0;
+    --simpul-admin-sidebar-bg: #FBF2EB;
+    --simpul-admin-sidebar-width: 260px;
+    --simpul-admin-pill-amber-bg: #FDE7C8;
+    --simpul-admin-pill-amber-text: #A6520B;
+    --simpul-admin-pill-green-bg: #DDF5E5;
+    --simpul-admin-pill-green-text: #157347;
+    --simpul-admin-pill-rose-bg: #FDECEC;
+    --simpul-admin-pill-rose-text: #B02A37;
+}
+
+body.simpul-admin-body {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--simpul-admin-bg);
+    color: var(--simpul-text);
+    min-height: 100vh;
+    margin: 0;
+    -webkit-font-smoothing: antialiased;
+}
+
+.simpul-admin-shell {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* Fixed Desktop Sidebar */
+.simpul-admin-sidebar {
+    width: var(--simpul-admin-sidebar-width);
+    background-color: var(--simpul-admin-sidebar-bg);
+    border-right: 1px solid var(--simpul-border);
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 1030;
+    padding: 1.5rem 1rem 1.25rem;
+}
+
+.simpul-admin-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    text-decoration: none;
+    padding: 0 0.4rem;
+    margin-bottom: 1.75rem;
+}
+
+.simpul-admin-brand .simpul-logo-img {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.simpul-admin-brand .simpul-brand-title {
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--simpul-primary);
+    line-height: 1.1;
+    margin: 0;
+}
+
+.simpul-admin-brand .simpul-brand-subtitle {
+    font-size: 0.75rem;
+    color: var(--simpul-text-muted);
+    line-height: 1.25;
+    margin: 0;
+}
+
+.simpul-admin-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.simpul-admin-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.68rem 0.95rem;
+    border-radius: 10px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--simpul-text);
+    text-decoration: none;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.simpul-admin-nav-link i {
+    font-size: 1.05rem;
+    flex-shrink: 0;
+}
+
+.simpul-admin-nav-link:hover:not(.active) {
+    background-color: #F3E5D8;
+    color: var(--simpul-primary);
+}
+
+.simpul-admin-nav-link.active {
+    background-color: var(--simpul-primary);
+    color: #FFFFFF;
+}
+
+.simpul-admin-profile-card {
+    margin-top: auto;
+    background-color: var(--simpul-surface);
+    border: 1px solid var(--simpul-border);
+    border-radius: 12px;
+    padding: 0.75rem 0.85rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.simpul-admin-profile-name {
+    font-size: 0.83rem;
+    font-weight: 700;
+    color: var(--simpul-text);
+    line-height: 1.25;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.simpul-admin-profile-role {
+    font-size: 0.73rem;
+    color: var(--simpul-text-muted);
+    line-height: 1.25;
+    margin: 0;
+}
+
+.simpul-admin-logout-btn {
+    border: none;
+    background: transparent;
+    color: var(--simpul-text-muted);
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.simpul-admin-logout-btn:hover {
+    background-color: var(--simpul-admin-pill-rose-bg);
+    color: var(--simpul-admin-pill-rose-text);
+}
+
+/* Mobile Topbar */
+.simpul-admin-topbar {
+    display: none;
+    background-color: var(--simpul-admin-sidebar-bg);
+    border-bottom: 1px solid var(--simpul-border);
+    padding: 0.75rem 1rem;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+}
+
+.simpul-admin-offcanvas {
+    background-color: var(--simpul-admin-sidebar-bg);
+    width: 270px !important;
+    border-right: 1px solid var(--simpul-border);
+}
+
+/* Main Content Area */
+.simpul-admin-content {
+    flex: 1 1 auto;
+    margin-left: var(--simpul-admin-sidebar-width);
+    padding: 2rem 2.25rem 2.75rem;
+    min-width: 0;
+}
+
+.simpul-admin-page-title {
+    font-size: 1.85rem;
+    font-weight: 700;
+    color: var(--simpul-text);
+    line-height: 1.2;
+    margin-bottom: 0.4rem;
+}
+
+.simpul-admin-page-subtitle {
+    font-size: 0.9rem;
+    color: var(--simpul-text-muted);
+    line-height: 1.5;
+    margin-bottom: 0;
+    max-width: 560px;
+}
+
+.simpul-admin-header-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    min-width: 205px;
+}
+
+.simpul-admin-stat-card {
+    background-color: var(--simpul-surface);
+    border: 1px solid var(--simpul-border);
+    border-radius: 14px;
+    padding: 1.25rem 1.4rem;
+    height: 100%;
+    box-shadow: 0 2px 10px rgba(67, 36, 6, 0.025);
+}
+
+.simpul-admin-stat-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--simpul-text-muted);
+    margin-bottom: 0.45rem;
+}
+
+.simpul-admin-stat-value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--simpul-primary);
+    margin-bottom: 0.35rem;
+}
+
+.simpul-admin-stat-value--green {
+    color: var(--simpul-admin-pill-green-text);
+}
+
+.simpul-admin-stat-caption {
+    font-size: 0.78rem;
+    color: var(--simpul-text-muted);
+    margin: 0;
+}
+
+.simpul-admin-section-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--simpul-text);
+    margin: 0;
+}
+
+.simpul-admin-table-card {
+    background-color: var(--simpul-surface);
+    border: 1px solid var(--simpul-border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 10px rgba(67, 36, 6, 0.025);
+}
+
+.simpul-admin-table {
+    margin-bottom: 0;
+}
+
+.simpul-admin-table thead th {
+    background-color: var(--simpul-admin-sidebar-bg);
+    color: var(--simpul-text-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-bottom: 1px solid var(--simpul-border);
+    padding: 0.85rem 1.2rem;
+    white-space: nowrap;
+}
+
+.simpul-admin-table tbody td {
+    padding: 1rem 1.2rem;
+    font-size: 0.875rem;
+    color: var(--simpul-text);
+    border-bottom: 1px solid var(--simpul-callout-border);
+    vertical-align: middle;
+}
+
+.simpul-admin-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.simpul-admin-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.28rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.simpul-admin-badge--dipinjam {
+    background-color: var(--simpul-admin-pill-amber-bg);
+    color: var(--simpul-admin-pill-amber-text);
+}
+
+.simpul-admin-badge--dikembalikan {
+    background-color: var(--simpul-admin-pill-green-bg);
+    color: var(--simpul-admin-pill-green-text);
+}
+
+.simpul-admin-badge--rusak {
+    background-color: var(--simpul-admin-pill-rose-bg);
+    color: var(--simpul-admin-pill-rose-text);
+}
+
+.simpul-admin-detail-link {
+    color: var(--simpul-text);
+    font-size: 0.85rem;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.simpul-admin-detail-link:hover {
+    color: var(--simpul-primary);
+    text-decoration: underline;
+}
+
+.simpul-admin-filter-input {
+    border: 1px solid var(--simpul-input-border);
+    border-radius: 8px;
+    font-size: 0.84rem;
+    color: var(--simpul-text);
+    background-color: var(--simpul-surface);
+    padding: 0.45rem 0.8rem;
+}
+
+.simpul-admin-filter-input:focus {
+    border-color: var(--simpul-primary);
+    box-shadow: 0 0 0 3px rgba(67, 36, 6, 0.1);
+}
+
+@media (max-width: 991.98px) {
+    .simpul-admin-sidebar {
+        display: none;
+    }
+
+    .simpul-admin-topbar {
+        display: flex;
+    }
+
+    .simpul-admin-content {
+        margin-left: 0;
+        padding: 1.25rem 1rem 2rem;
+    }
+
+    .simpul-admin-header-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+        min-width: 0;
+    }
+}
+
+/* Admin F-07: Katalog, Detail, & Keranjang Internal */
+.simpul-admin-cart-card {
+    background-color: var(--simpul-surface);
+    border: 1px solid var(--simpul-border);
+    border-radius: 14px;
+    padding: 1rem 1.2rem;
+}
+
+.simpul-admin-select-bar {
+    background-color: var(--simpul-admin-sidebar-bg);
+    border: 1px solid var(--simpul-border);
+    border-radius: 12px;
+    padding: 0.7rem 1.1rem;
+}
+
+.simpul-round-checkbox {
+    width: 1.3rem;
+    height: 1.3rem;
+    border-radius: 999px !important;
+    border: 1.5px solid var(--simpul-primary);
+    cursor: pointer;
+}
+
+.simpul-round-checkbox:checked {
+    background-color: var(--simpul-primary);
+    border-color: var(--simpul-primary);
+}
+
+.simpul-round-checkbox:focus {
+    box-shadow: 0 0 0 3px rgba(67, 36, 6, 0.14);
+    border-color: var(--simpul-primary);
+}
+
+.simpul-admin-summary-card {
+    background-color: var(--simpul-admin-sidebar-bg);
+    border: 1px solid var(--simpul-border);
+    border-radius: 16px;
+    padding: 1.4rem;
+}
+
+.simpul-admin-summary-inner {
+    background-color: var(--simpul-surface);
+    border: 1px solid var(--simpul-border);
+    border-radius: 12px;
+    padding: 1rem 1.1rem;
+}
+
+.simpul-admin-info-green {
+    background-color: var(--simpul-admin-pill-green-bg);
+    color: var(--simpul-admin-pill-green-text);
+    border-radius: 10px;
+    padding: 0.75rem 0.95rem;
+    font-size: 0.82rem;
+    line-height: 1.45;
+}
+
+.simpul-admin-badge--muted {
+    background-color: #EDE5DF;
+    color: #6E5D53;
+}
+
+.simpul-admin-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+}
+
+.simpul-admin-icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    border: 1px solid var(--simpul-input-border);
+    background-color: var(--simpul-surface);
+    color: var(--simpul-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.simpul-admin-icon-btn:hover {
+    background-color: var(--simpul-bg);
+    border-color: var(--simpul-primary);
+    color: var(--simpul-primary);
+}
+
+
+
