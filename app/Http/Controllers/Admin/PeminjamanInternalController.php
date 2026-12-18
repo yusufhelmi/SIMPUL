@@ -20,10 +20,11 @@ use Illuminate\View\View;
 class PeminjamanInternalController extends Controller
 {
     /**
-     * Tampilkan halaman utama Keluar Masuk Alat Internal untuk Admin.
+     * Tampilkan halaman utama Keluar Masuk Alat Internal untuk Admin dengan filter riwayat.
      */
-    public function index(): View
+    public function index(Request $request): View
     {
+        // Angka 3 kartu ringkasan selalu dari keseluruhan database (bukan hasil filter)
         $sedangDipinjam = PeminjamanInternal::where('status', 'dipinjam')->count();
 
         $totalUnitKeluar = (int) DetailPeminjaman::whereHas('peminjamanInternal', function ($query) {
@@ -38,17 +39,58 @@ class PeminjamanInternalController extends Controller
             ->whereYear('tanggal_kembali', now()->year)
             ->count();
 
-        $peminjamans = PeminjamanInternal::with(['detailPeminjamans.peralatan', 'user'])
-            ->latest('tanggal_pinjam')
-            ->latest('id')
-            ->paginate(10);
+        $totalSemuaRiwayat = PeminjamanInternal::count();
+
+        $peminjamans = PeminjamanInternal::with(['user', 'detailPeminjamans.peralatan'])
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = trim((string) $request->input('search'));
+                $query->where(function ($q) use ($search) {
+                    $q->where('kode_peminjaman', 'like', "%{$search}%")
+                        ->orWhere('nama_kegiatan', 'like', "%{$search}%")
+                        ->orWhereHas('detailPeminjamans.peralatan', function ($pq) use ($search) {
+                            $pq->where('nama_alat', 'like', "%{$search}%")
+                                ->orWhere('kode_alat', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($request->filled('tanggal'), function ($query) use ($request) {
+                $tanggal = $request->input('tanggal');
+                $query->where(function ($q) use ($tanggal) {
+                    $q->whereDate('tanggal_pinjam', $tanggal)
+                        ->orWhereDate('tanggal_kembali', $tanggal);
+                });
+            })
+            ->when(in_array($request->input('status'), ['dipinjam', 'dikembalikan'], true), function ($query) use ($request) {
+                $query->where('status', $request->input('status'));
+            })
+            ->orderByDesc('tanggal_pinjam')
+            ->orderByDesc('id')
+            ->paginate(10)
+            ->withQueryString();
 
         return view('admin.peminjaman.index', compact(
             'sedangDipinjam',
             'totalUnitKeluar',
             'dikembalikanBulanIni',
+            'totalSemuaRiwayat',
             'peminjamans'
         ));
+    }
+
+    /**
+     * Tampilkan halaman Detail Riwayat Peminjaman Internal.
+     */
+    public function show(PeminjamanInternal $peminjamanInternal): View
+    {
+        $peminjamanInternal->load([
+            'user',
+            'detailPeminjamans.peralatan.kategori',
+            'maintenanceAlats.peralatan',
+        ]);
+
+        return view('admin.peminjaman.show', [
+            'peminjaman' => $peminjamanInternal,
+        ]);
     }
 
     /**

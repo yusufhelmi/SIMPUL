@@ -63,4 +63,12 @@ class PeminjamanInternal extends Model
     {
         return $this->hasMany(DetailPeminjaman::class);
     }
+
+    /**
+     * Get the maintenance records created from this internal loan.
+     */
+    public function maintenanceAlats(): HasMany
+    {
+        return $this->hasMany(MaintenanceAlat::class);
+    }
 }

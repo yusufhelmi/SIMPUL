@@ -52,27 +52,57 @@
     </div>
 
     {{-- Bagian Riwayat Peminjaman & Pengembalian --}}
+    @php
+        $hasActiveFilter = request()->filled('search') || request()->filled('tanggal') || request()->filled('status');
+    @endphp
     <section>
-        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
+        <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3 mb-3">
             <h2 class="simpul-admin-section-title">Riwayat Peminjaman &amp; Pengembalian</h2>
 
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <form method="GET" action="{{ route('admin.peminjaman.index') }}" class="d-flex flex-wrap align-items-center gap-2">
+                <div class="simpul-search-group" style="min-width: 220px;">
+                    <i class="bi bi-search simpul-search-icon" style="font-size: 0.85rem;"></i>
+                    <input
+                        type="text"
+                        name="search"
+                        value="{{ request('search') }}"
+                        class="form-control simpul-admin-filter-input ps-4"
+                        placeholder="Cari kegiatan, kode, atau alat..."
+                        aria-label="Cari kegiatan, kode, atau alat"
+                    >
+                </div>
+
                 <input
                     type="date"
+                    name="tanggal"
+                    value="{{ request('tanggal') }}"
                     class="form-control simpul-admin-filter-input"
-                    style="width: auto; min-width: 160px;"
+                    style="width: auto; min-width: 150px;"
                     aria-label="Filter tanggal"
                 >
+
                 <select
+                    name="status"
                     class="form-select simpul-admin-filter-input"
-                    style="width: auto; min-width: 155px;"
+                    style="width: auto; min-width: 150px;"
                     aria-label="Filter status peminjaman"
                 >
                     <option value="">Semua Status</option>
-                    <option value="dipinjam">Dipinjam</option>
-                    <option value="dikembalikan">Dikembalikan</option>
+                    <option value="dipinjam" {{ request('status') === 'dipinjam' ? 'selected' : '' }}>Dipinjam</option>
+                    <option value="dikembalikan" {{ request('status') === 'dikembalikan' ? 'selected' : '' }}>Dikembalikan</option>
                 </select>
-            </div>
+
+                <button type="submit" class="btn-simpul-outline py-2 px-3" style="font-size: 0.82rem;">
+                    <i class="bi bi-funnel"></i>
+                    <span>Filter</span>
+                </button>
+
+                @if ($hasActiveFilter)
+                    <a href="{{ route('admin.peminjaman.index') }}" class="btn btn-sm btn-link text-decoration-none fw-semibold px-2" style="color: var(--simpul-accent);">
+                        Reset
+                    </a>
+                @endif
+            </form>
         </div>
 
         <div class="simpul-admin-table-card">
@@ -101,7 +131,10 @@
                                 $tglKembali = $item->tanggal_kembali?->format('Y-m-d') ?? '—';
                             @endphp
                             <tr>
-                                <td class="fw-bold">{{ $item->nama_kegiatan }}</td>
+                                <td>
+                                    <div class="fw-bold" style="color: var(--simpul-text);">{{ $item->nama_kegiatan }}</div>
+                                    <div class="text-muted" style="font-size: 0.74rem;">{{ $item->kode_peminjaman }}</div>
+                                </td>
                                 <td style="color: var(--simpul-text-muted);">
                                     {{ $firstNamaAlat }} ({{ $firstJumlah }} unit{!! $firstKembali > 0 && $firstKembali < $firstJumlah ? ' &bull; kembali ' . $firstKembali : '' !!})@if ($extraCount > 0), <span class="fw-medium">+ {{ $extraCount }} alat lain</span>@endif
                                 </td>
@@ -116,21 +149,40 @@
                                     @endif
                                 </td>
                                 <td class="text-end">
-                                    <a href="#" class="simpul-admin-detail-link">Detail</a>
+                                    <a href="{{ route('admin.peminjaman.show', $item) }}" class="simpul-admin-detail-link">Detail</a>
                                 </td>
                             </tr>
                         @empty
                             <tr>
                                 <td colspan="5" class="text-center py-5">
-                                    <div class="simpul-empty-icon mx-auto mb-3">
-                                        <i class="bi bi-arrow-left-right"></i>
-                                    </div>
-                                    <div class="fw-bold mb-1" style="color: var(--simpul-text);">
-                                        Belum ada riwayat peminjaman internal
-                                    </div>
-                                    <p class="small text-muted mb-3">
-                                        Catat peminjaman peralatan latihan pertama Anda menggunakan tombol <strong>+ Catat Peminjaman</strong>.
-                                    </p>
+                                    @if ($totalSemuaRiwayat === 0)
+                                        <div class="simpul-empty-icon mx-auto mb-3">
+                                            <i class="bi bi-arrow-left-right"></i>
+                                        </div>
+                                        <div class="fw-bold mb-1" style="color: var(--simpul-text);">
+                                            Belum ada riwayat peminjaman internal
+                                        </div>
+                                        <p class="small text-muted mb-3">
+                                            Catat peminjaman peralatan latihan pertama Anda untuk mulai memantau sirkulasi alat.
+                                        </p>
+                                        <a href="{{ route('admin.peminjaman.create') }}" class="btn btn-simpul-primary px-4 py-2">
+                                            <i class="bi bi-plus-lg me-1"></i>
+                                            Catat Peminjaman
+                                        </a>
+                                    @else
+                                        <div class="simpul-empty-icon mx-auto mb-3">
+                                            <i class="bi bi-search"></i>
+                                        </div>
+                                        <div class="fw-bold mb-1" style="color: var(--simpul-text);">
+                                            Tidak ada riwayat yang cocok dengan filter
+                                        </div>
+                                        <p class="small text-muted mb-3">
+                                            Coba ubah kata kunci pencarian, tanggal, atau status peminjaman yang dipilih.
+                                        </p>
+                                        <a href="{{ route('admin.peminjaman.index') }}" class="btn-simpul-outline px-4 py-2">
+                                            Reset Filter
+                                        </a>
+                                    @endif
                                 </td>
                             </tr>
                         @endforelse
