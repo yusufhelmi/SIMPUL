@@ -60,16 +60,11 @@ Route::middleware('auth')->group(function () {
             })->name('dashboard');
 
             Route::get('/peminjaman', [PeminjamanInternalController::class, 'index'])->name('peminjaman.index');
-            Route::get('/peminjaman/create', function () {
-                return redirect()
-                    ->route('admin.peminjaman.index')
-                    ->with('status', 'Halaman form pencatatan peminjaman internal akan diaktifkan pada tahap F-07 Bagian 2.');
-            })->name('peminjaman.create');
-            Route::get('/peminjaman/return', function () {
-                return redirect()
-                    ->route('admin.peminjaman.index')
-                    ->with('status', 'Halaman pencatatan pengembalian internal akan diaktifkan pada tahap F-08.');
-            })->name('peminjaman.return');
+            Route::get('/peminjaman/create', [PeminjamanInternalController::class, 'create'])->name('peminjaman.create');
+            Route::post('/peminjaman', [PeminjamanInternalController::class, 'store'])->name('peminjaman.store');
+            Route::get('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return.form');
+            Route::get('/peminjaman/return', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return');
+            Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
 
             Route::get('/katalog', [KatalogAdminController::class, 'index'])->name('katalog.index');
             Route::get('/katalog/{peralatan}', [KatalogAdminController::class, 'show'])->name('katalog.show');

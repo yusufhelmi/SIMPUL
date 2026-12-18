@@ -174,7 +174,7 @@
                                         <div class="text-muted" style="font-size: 0.72rem;">Catat kembali</div>
                                     </div>
 
-                                    <a href="{{ route('admin.peminjaman.return') }}" class="btn-simpul-outline py-2 px-3 text-nowrap" style="font-size: 0.8rem;">
+                                    <a href="{{ route('admin.peminjaman.return.form', ['peralatan_id' => $item->id]) }}" class="btn-simpul-outline py-2 px-3 text-nowrap" style="font-size: 0.8rem;">
                                         Kembalikan
                                     </a>
                                 @else
