@@ -88,16 +88,3 @@ Route::middleware('auth')->group(function () {
 });
 
 
-Route::get('/setup-sprint2-db', function () {
-    abort_unless(request('token') === 'simpul-s2-2026', 403);
-
-    try {
-        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-        $output = \Illuminate\Support\Facades\Artisan::output();
-        \Illuminate\Support\Facades\Artisan::call('optimize:clear');
-
-        return '<pre>' . e($output) . "\nSelesai!</pre>";
-    } catch (\Throwable $e) {
-        return response('<pre>ERROR: ' . e($e->getMessage()) . '</pre>', 500);
-    }
-});
