@@ -127,8 +127,8 @@
                                 $firstKembali = $firstDetail?->jumlah_dikembalikan ?? 0;
                                 $extraCount = max(0, $details->count() - 1);
 
-                                $tglPinjam = $item->tanggal_pinjam?->format('Y-m-d') ?? '—';
-                                $tglKembali = $item->tanggal_kembali?->format('Y-m-d') ?? '—';
+                                $tglPinjam = $item->tanggal_pinjam?->format('d-m-Y') ?? '—';
+                                $tglKembali = $item->tanggal_kembali?->format('d-m-Y') ?? '—';
                             @endphp
                             <tr>
                                 <td>

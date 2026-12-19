@@ -228,7 +228,7 @@
                             </div>
                             <div class="d-flex justify-content-between align-items-center mb-2 small">
                                 <span style="color: var(--simpul-text-muted);">Tanggal Kembali</span>
-                                <span class="fw-medium" id="sumRetTanggal">{{ old('tanggal_kembali_aktual', $today) }}</span>
+                                <span class="fw-medium" id="sumRetTanggal">{{ \Carbon\Carbon::parse(old('tanggal_kembali_aktual', $today))->format('d-m-Y') }}</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center small">
                                 <span style="color: var(--simpul-text-muted);">Kondisi Barang</span>
@@ -273,6 +273,13 @@
 
         if (!selectDetail) return;
 
+        const formatDmy = (val) => {
+            if (!val) return '—';
+            const parts = val.split('-');
+            if (parts.length !== 3) return val;
+            return `${parts[2]}-${parts[1]}-${parts[0]}`;
+        };
+
         let hadOldQty = @json(old('jumlah_dikembalikan') !== null);
 
         const syncDetail = (resetQty) => {
@@ -302,7 +309,7 @@
             if (sumKode) sumKode.textContent = kode;
             if (sumKeperluan) sumKeperluan.textContent = keperluan;
             if (sumJumlah) sumJumlah.textContent = `${qtyInput?.value || 0} unit`;
-            if (sumTanggal) sumTanggal.textContent = tglInput?.value || '—';
+            if (sumTanggal) sumTanggal.textContent = formatDmy(tglInput?.value);
         };
 
         const syncKondisi = () => {
@@ -335,7 +342,7 @@
             if (sumJumlah) sumJumlah.textContent = `${qtyInput.value || 0} unit`;
         });
         if (tglInput) tglInput.addEventListener('change', () => {
-            if (sumTanggal) sumTanggal.textContent = tglInput.value || '—';
+            if (sumTanggal) sumTanggal.textContent = formatDmy(tglInput.value);
         });
         if (kondisiSelect) kondisiSelect.addEventListener('change', syncKondisi);
 

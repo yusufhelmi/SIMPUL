@@ -368,14 +368,14 @@ class PeminjamanInternalController extends Controller
 
             if ($tglKembali->lt($tglPinjam)) {
                 throw ValidationException::withMessages([
-                    'tanggal_kembali_aktual' => 'Tanggal kembali aktual tidak boleh lebih awal dari tanggal pinjam ('.$tglPinjam->toDateString().').',
+                    'tanggal_kembali_aktual' => 'Tanggal kembali aktual tidak boleh lebih awal dari tanggal pinjam ('.$tglPinjam->format('d-m-Y').').',
                 ]);
             }
 
             $kondisi = $validated['kondisi_kembali'];
             $catatanInput = trim((string) ($validated['catatan_kondisi'] ?? ''));
             $labelKondisi = $kondisi === 'rusak' ? 'Rusak' : 'Baik';
-            $entryCatatan = "[{$tglKembali->toDateString()} | {$qtyKembali} unit | {$labelKondisi}]"
+            $entryCatatan = "[{$tglKembali->format('d-m-Y')} | {$qtyKembali} unit | {$labelKondisi}]"
                 .($catatanInput !== '' ? " {$catatanInput}" : '');
 
             $catatanGabungan = trim(($detail->catatan_kondisi ? $detail->catatan_kondisi."\n" : '').$entryCatatan);

@@ -22,7 +22,9 @@
             aria-label="Keranjang Peminjaman Internal"
         >
             <i class="bi bi-cart3"></i>
-            <span class="simpul-cart-badge">{{ $cartCount }}</span>
+            @if ($cartCount > 0)
+                <span class="simpul-cart-badge">{{ $cartCount }}</span>
+            @endif
         </a>
     </div>
 

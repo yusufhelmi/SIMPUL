@@ -158,7 +158,7 @@
 
                             <td style="min-width: 280px;">
                                 <div class="small fw-semibold mb-1" style="color: var(--simpul-text);">
-                                    {{ $item->jumlah }} unit &bull; Biaya: Rp {{ number_format($item->biaya_perawatan, 0, ',', '.') }} &bull; Mulai: {{ $item->tanggal_mulai?->format('Y-m-d') ?? '—' }}@if ($item->tanggal_selesai) &bull; Selesai: {{ $item->tanggal_selesai->format('Y-m-d') }}@endif
+                                    {{ $item->jumlah }} unit &bull; Biaya: Rp {{ number_format($item->biaya_perawatan, 0, ',', '.') }} &bull; Mulai: {{ $item->tanggal_mulai?->format('d-m-Y') ?? '—' }}@if ($item->tanggal_selesai) &bull; Selesai: {{ $item->tanggal_selesai->format('d-m-Y') }}@endif
                                 </div>
                                 <div class="small" style="color: var(--simpul-text-muted); white-space: pre-line;">{{ $item->deskripsi_kerusakan }}</div>
                             </td>

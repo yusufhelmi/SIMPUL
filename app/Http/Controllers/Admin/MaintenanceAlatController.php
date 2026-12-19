@@ -167,7 +167,7 @@ class MaintenanceAlatController extends Controller
 
             if ($tglSelesaiInput && $tglSelesaiInput->lt($tglMulai)) {
                 throw ValidationException::withMessages([
-                    'tanggal_selesai' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai ('.$tglMulai->toDateString().').',
+                    'tanggal_selesai' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai ('.$tglMulai->format('d-m-Y').').',
                 ]);
             }
 

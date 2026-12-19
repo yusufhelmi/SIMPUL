@@ -306,11 +306,11 @@
 
                             <div class="d-flex justify-content-between align-items-center mb-2 small">
                                 <span style="color: var(--simpul-text-muted);">Tanggal Pinjam</span>
-                                <span class="fw-medium" id="summaryTglPinjam">{{ $defaultPinjam }}</span>
+                                <span class="fw-medium" id="summaryTglPinjam">{{ \Carbon\Carbon::parse($defaultPinjam)->format('d-m-Y') }}</span>
                             </div>
                             <div class="d-flex justify-content-between align-items-center small">
                                 <span style="color: var(--simpul-text-muted);">Tanggal Kembali</span>
-                                <span class="fw-medium" id="summaryTglKembali">{{ $defaultKembali }}</span>
+                                <span class="fw-medium" id="summaryTglKembali">{{ \Carbon\Carbon::parse($defaultKembali)->format('d-m-Y') }}</span>
                             </div>
                         </div>
 
@@ -338,12 +338,19 @@
         const sumPinjam = document.getElementById('summaryTglPinjam');
         const sumKembali = document.getElementById('summaryTglKembali');
 
+        const formatDmy = (val) => {
+            if (!val) return '—';
+            const parts = val.split('-');
+            if (parts.length !== 3) return val;
+            return `${parts[2]}-${parts[1]}-${parts[0]}`;
+        };
+
         const syncDates = () => {
             if (tglPinjam && tglKembali && tglPinjam.value) {
                 tglKembali.min = tglPinjam.value;
             }
-            if (sumPinjam) sumPinjam.textContent = tglPinjam?.value || '—';
-            if (sumKembali) sumKembali.textContent = tglKembali?.value || '—';
+            if (sumPinjam) sumPinjam.textContent = formatDmy(tglPinjam?.value);
+            if (sumKembali) sumKembali.textContent = formatDmy(tglKembali?.value);
         };
 
         if (tglPinjam) tglPinjam.addEventListener('change', syncDates);

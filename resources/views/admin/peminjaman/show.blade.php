@@ -53,21 +53,21 @@
             <div class="col-6 col-md-3">
                 <div class="text-muted mb-1">Tanggal Pinjam</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
-                    {{ $peminjaman->tanggal_pinjam?->format('Y-m-d') ?? '—' }}
+                    {{ $peminjaman->tanggal_pinjam?->format('d-m-Y') ?? '—' }}
                 </div>
             </div>
 
             <div class="col-6 col-md-3">
                 <div class="text-muted mb-1">Rencana Kembali</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
-                    {{ $peminjaman->tanggal_kembali_rencana?->format('Y-m-d') ?? '—' }}
+                    {{ $peminjaman->tanggal_kembali_rencana?->format('d-m-Y') ?? '—' }}
                 </div>
             </div>
 
             <div class="col-6 col-md-3">
                 <div class="text-muted mb-1">Tanggal Kembali Aktual</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
-                    {{ $peminjaman->tanggal_kembali?->format('Y-m-d') ?? '—' }}
+                    {{ $peminjaman->tanggal_kembali?->format('d-m-Y') ?? '—' }}
                 </div>
             </div>
         </div>
