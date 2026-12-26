@@ -126,12 +126,3 @@ Route::middleware('auth')->group(function () {
 });
 
 
-Route::get('/setup-migrasi-sementara', function () {
-    \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-    $hasilMigrate = \Illuminate\Support\Facades\Artisan::output();
-
-    \Illuminate\Support\Facades\Artisan::call('optimize:clear');
-    $hasilClear = \Illuminate\Support\Facades\Artisan::output();
-
-    return '<pre>' . e("=== MIGRATE ===\n" . $hasilMigrate . "\n=== CLEAR CACHE ===\n" . $hasilClear) . '</pre>';
-});
