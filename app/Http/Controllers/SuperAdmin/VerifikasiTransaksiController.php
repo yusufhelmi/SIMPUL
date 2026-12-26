@@ -33,9 +33,11 @@ class VerifikasiTransaksiController extends Controller
 
         $search = trim((string) $request->query('q', ''));
 
-        // Statistik ringkasan dari keseluruhan data transaksi
+        // Statistik ringkasan & jumlah tab dari keseluruhan data transaksi
         $countMenunggu = Penyewaan::where('status', 'menunggu_verifikasi')->count();
         $countDisetujui = Penyewaan::whereIn('status', ['disetujui', 'berjalan'])->count();
+        $countSelesaiTotal = Penyewaan::where('status', 'selesai')->count();
+        $countDitolak = Penyewaan::where('status', 'ditolak')->count();
         $countSelesaiBulanIni = Penyewaan::where('status', 'selesai')
             ->whereMonth('updated_at', now()->month)
             ->whereYear('updated_at', now()->year)
@@ -69,6 +71,8 @@ class VerifikasiTransaksiController extends Controller
             'search',
             'countMenunggu',
             'countDisetujui',
+            'countSelesaiTotal',
+            'countDitolak',
             'countSelesaiBulanIni',
         ));
     }

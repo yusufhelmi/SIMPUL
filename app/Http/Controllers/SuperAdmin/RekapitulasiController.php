@@ -136,12 +136,6 @@ class RekapitulasiController extends Controller
                 ->with('error', 'Tidak ada data untuk dicetak');
         }
 
-        if (! class_exists(\Maatwebsite\Excel\Facades\Excel::class)) {
-            return redirect()
-                ->route('super_admin.rekapitulasi.index', $this->filterQueryParams($filter))
-                ->with('error', 'Paket maatwebsite/excel belum terpasang karena ekstensi PHP ext-zip belum aktif.');
-        }
-
         $filename = 'laporan-simpul-'.$filter['jenis_laporan'].'-'.now()->format('Ymd').'.xlsx';
 
         return \Maatwebsite\Excel\Facades\Excel::download(

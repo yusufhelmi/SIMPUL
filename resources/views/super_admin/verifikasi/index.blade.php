@@ -38,14 +38,16 @@
 
         .simpul-status-tab .badge-count {
             font-size: 0.7rem;
-            padding: 0.12rem 0.45rem;
+            font-weight: 700;
+            padding: 0.12rem 0.48rem;
             border-radius: 999px;
-            background-color: rgba(67, 36, 6, 0.08);
+            background-color: rgba(67, 36, 6, 0.12);
             color: var(--simpul-primary);
+            line-height: 1.25;
         }
 
         .simpul-status-tab.active .badge-count {
-            background-color: rgba(255, 255, 255, 0.22);
+            background-color: rgba(255, 255, 255, 0.28);
             color: #FFFFFF;
         }
     </style>
@@ -56,8 +58,8 @@
         $tabs = [
             'menunggu_verifikasi' => ['label' => 'Menunggu Verifikasi', 'count' => $countMenunggu],
             'disetujui' => ['label' => 'Disetujui', 'count' => $countDisetujui],
-            'selesai' => ['label' => 'Selesai', 'count' => null],
-            'ditolak' => ['label' => 'Ditolak', 'count' => null],
+            'selesai' => ['label' => 'Selesai', 'count' => $countSelesaiTotal],
+            'ditolak' => ['label' => 'Ditolak', 'count' => $countDitolak],
             'semua' => ['label' => 'Semua', 'count' => null],
         ];
 
@@ -124,7 +126,7 @@
                         class="simpul-status-tab {{ $status === $key ? 'active' : '' }}"
                     >
                         <span>{{ $tab['label'] }}</span>
-                        @if ($tab['count'] !== null)
+                        @if (($tab['count'] ?? 0) > 0)
                             <span class="badge-count">{{ $tab['count'] }}</span>
                         @endif
                     </a>

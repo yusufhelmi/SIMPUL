@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends($layout)
 
 @section('title', 'Keluar Masuk Alat Internal')
 
@@ -13,11 +13,11 @@
         </div>
 
         <div class="simpul-admin-header-actions">
-            <a href="{{ route('admin.peminjaman.return.form') }}" class="btn-simpul-outline py-2 px-3">
+            <a href="{{ route($routePrefix.'.return.form') }}" class="btn-simpul-outline py-2 px-3">
                 <i class="bi bi-box-arrow-in-left"></i>
                 <span>Catat Pengembalian</span>
             </a>
-            <a href="{{ route('admin.peminjaman.create') }}" class="btn btn-simpul-primary py-2 px-3 text-center">
+            <a href="{{ route($routePrefix.'.create') }}" class="btn btn-simpul-primary py-2 px-3 text-center">
                 <i class="bi bi-plus-lg me-1"></i>
                 <span>Catat Peminjaman</span>
             </a>
@@ -59,7 +59,7 @@
         <div class="d-flex flex-column flex-xl-row justify-content-between align-items-xl-center gap-3 mb-3">
             <h2 class="simpul-admin-section-title">Riwayat Peminjaman &amp; Pengembalian</h2>
 
-            <form method="GET" action="{{ route('admin.peminjaman.index') }}" class="d-flex flex-wrap align-items-center gap-2">
+            <form method="GET" action="{{ route($routePrefix.'.index') }}" class="d-flex flex-wrap align-items-center gap-2">
                 <div class="simpul-search-group" style="min-width: 220px;">
                     <i class="bi bi-search simpul-search-icon" style="font-size: 0.85rem;"></i>
                     <input
@@ -98,7 +98,7 @@
                 </button>
 
                 @if ($hasActiveFilter)
-                    <a href="{{ route('admin.peminjaman.index') }}" class="btn btn-sm btn-link text-decoration-none fw-semibold px-2" style="color: var(--simpul-accent);">
+                    <a href="{{ route($routePrefix.'.index') }}" class="btn btn-sm btn-link text-decoration-none fw-semibold px-2" style="color: var(--simpul-accent);">
                         Reset
                     </a>
                 @endif
@@ -149,7 +149,7 @@
                                     @endif
                                 </td>
                                 <td class="text-end">
-                                    <a href="{{ route('admin.peminjaman.show', $item) }}" class="simpul-admin-detail-link">Detail</a>
+                                    <a href="{{ route($routePrefix.'.show', $item) }}" class="simpul-admin-detail-link">Detail</a>
                                 </td>
                             </tr>
                         @empty
@@ -165,7 +165,7 @@
                                         <p class="small text-muted mb-3">
                                             Catat peminjaman peralatan latihan pertama Anda untuk mulai memantau sirkulasi alat.
                                         </p>
-                                        <a href="{{ route('admin.peminjaman.create') }}" class="btn btn-simpul-primary px-4 py-2">
+                                        <a href="{{ route($routePrefix.'.create') }}" class="btn btn-simpul-primary px-4 py-2">
                                             <i class="bi bi-plus-lg me-1"></i>
                                             Catat Peminjaman
                                         </a>
@@ -179,7 +179,7 @@
                                         <p class="small text-muted mb-3">
                                             Coba ubah kata kunci pencarian, tanggal, atau status peminjaman yang dipilih.
                                         </p>
-                                        <a href="{{ route('admin.peminjaman.index') }}" class="btn-simpul-outline px-4 py-2">
+                                        <a href="{{ route($routePrefix.'.index') }}" class="btn-simpul-outline px-4 py-2">
                                             Reset Filter
                                         </a>
                                     @endif

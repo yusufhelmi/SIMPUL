@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends($layout)
 
 @section('title', 'Catat Peminjaman Barang')
 
@@ -11,7 +11,7 @@
 
     {{-- Header Halaman --}}
     <div class="mb-4">
-        <a href="{{ $mode === 'multi' ? route('admin.keranjang.index') : route('admin.peminjaman.index') }}" class="simpul-back-link mt-0 mb-2 fw-semibold">
+        <a href="{{ $mode === 'multi' ? route($keranjangRoute) : route($routePrefix.'.index') }}" class="simpul-back-link mt-0 mb-2 fw-semibold">
             <i class="bi bi-arrow-left"></i>
             <span>{{ $mode === 'multi' ? 'Kembali ke Keranjang' : 'Kembali ke Peminjaman Internal' }}</span>
         </a>
@@ -47,12 +47,12 @@
             <p class="text-muted small mb-3">
                 Seluruh peralatan saat ini sedang habis, dipinjam, atau dalam kondisi rusak.
             </p>
-            <a href="{{ route('admin.peminjaman.index') }}" class="btn btn-simpul-primary px-4">
+            <a href="{{ route($routePrefix.'.index') }}" class="btn btn-simpul-primary px-4">
                 Kembali ke Peminjaman Internal
             </a>
         </div>
     @else
-        <form method="POST" action="{{ route('admin.peminjaman.store') }}" id="formCatatPeminjaman">
+        <form method="POST" action="{{ route($routePrefix.'.store') }}" id="formCatatPeminjaman">
             @csrf
             <input type="hidden" name="mode" value="{{ $mode }}">
 
@@ -66,7 +66,7 @@
                                 <h2 class="h6 fw-bold mb-0" style="color: var(--simpul-text);">
                                     Daftar Alat Terpilih ({{ $cartItems->count() }} jenis)
                                 </h2>
-                                <a href="{{ route('admin.keranjang.index') }}" class="small fw-semibold text-decoration-none" style="color: var(--simpul-accent);">
+                                <a href="{{ route($keranjangRoute) }}" class="small fw-semibold text-decoration-none" style="color: var(--simpul-accent);">
                                     Ubah Pilihan Keranjang
                                 </a>
                             </div>
@@ -196,7 +196,7 @@
                             </div>
 
                             <div class="mb-4">
-                                <a href="{{ route('admin.katalog.index') }}" class="small fw-medium text-decoration-none" style="color: var(--simpul-accent);">
+                                <a href="{{ route($katalogRoute) }}" class="small fw-medium text-decoration-none" style="color: var(--simpul-accent);">
                                     <i class="bi bi-grid me-1"></i>Ingin pinjam banyak alat sekaligus? Pilih lewat Katalog / Keranjang
                                 </a>
                             </div>
@@ -260,7 +260,7 @@
                         <hr class="my-3" style="border-color: var(--simpul-callout-border); opacity: 1;">
 
                         <div class="d-flex justify-content-end gap-2">
-                            <a href="{{ route('admin.peminjaman.index') }}" class="btn-simpul-outline px-4 py-2">
+                            <a href="{{ route($routePrefix.'.index') }}" class="btn-simpul-outline px-4 py-2">
                                 Batal
                             </a>
                             <button type="submit" id="btnSimpanPeminjaman" class="btn btn-simpul-primary px-4 py-2">

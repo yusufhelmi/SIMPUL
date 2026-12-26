@@ -6,11 +6,12 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Storage;
 
 class Peralatan extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * The attributes that are mass assignable.
@@ -75,6 +76,14 @@ class Peralatan extends Model
     public function keranjangs(): HasMany
     {
         return $this->hasMany(Keranjang::class);
+    }
+
+    /**
+     * Get the internal cart items referencing this equipment.
+     */
+    public function keranjangInternals(): HasMany
+    {
+        return $this->hasMany(KeranjangInternal::class);
     }
 
     /**

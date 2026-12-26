@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends($layout)
 
 @section('title', 'Pengembalian & Update Kondisi Barang')
 
@@ -9,7 +9,7 @@
 
     {{-- Header Halaman --}}
     <div class="mb-4">
-        <a href="{{ route('admin.peminjaman.index') }}" class="simpul-back-link mt-0 mb-2 fw-semibold">
+        <a href="{{ route($routePrefix.'.index') }}" class="simpul-back-link mt-0 mb-2 fw-semibold">
             <i class="bi bi-arrow-left"></i>
             <span>Kembali ke Peminjaman Internal</span>
         </a>
@@ -45,12 +45,12 @@
             <p class="text-muted small mb-3">
                 Seluruh peralatan kegiatan internal sudah dikembalikan ke gudang sanggar.
             </p>
-            <a href="{{ route('admin.peminjaman.index') }}" class="btn btn-simpul-primary px-4">
+            <a href="{{ route($routePrefix.'.index') }}" class="btn btn-simpul-primary px-4">
                 Kembali ke Peminjaman Internal
             </a>
         </div>
     @else
-        <form method="POST" action="{{ route('admin.peminjaman.return.store') }}" id="formPengembalian">
+        <form method="POST" action="{{ route($routePrefix.'.return.store') }}" id="formPengembalian">
             @csrf
 
             <div class="row g-4 align-items-start">
@@ -197,7 +197,7 @@
                         <hr class="my-3" style="border-color: var(--simpul-callout-border); opacity: 1;">
 
                         <div class="d-flex justify-content-end gap-2">
-                            <a href="{{ route('admin.peminjaman.index') }}" class="btn-simpul-outline px-4 py-2">
+                            <a href="{{ route($routePrefix.'.index') }}" class="btn-simpul-outline px-4 py-2">
                                 Batal
                             </a>
                             <button type="submit" id="btnSimpanPengembalian" class="btn btn-simpul-primary px-4 py-2">

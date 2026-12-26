@@ -114,6 +114,14 @@ Route::middleware('auth')->group(function () {
             Route::post('/maintenance', [MaintenanceAlatController::class, 'store'])->name('maintenance.store');
             Route::patch('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'update'])->name('maintenance.update');
             Route::delete('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'destroy'])->name('maintenance.destroy');
+
+            Route::get('/peminjaman', [PeminjamanInternalController::class, 'index'])->name('peminjaman.index');
+            Route::get('/peminjaman/create', [PeminjamanInternalController::class, 'create'])->name('peminjaman.create');
+            Route::post('/peminjaman', [PeminjamanInternalController::class, 'store'])->name('peminjaman.store');
+            Route::get('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return.form');
+            Route::get('/peminjaman/return', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return');
+            Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
+            Route::get('/peminjaman/{peminjamanInternal}', [PeminjamanInternalController::class, 'show'])->name('peminjaman.show');
         });
 });
 

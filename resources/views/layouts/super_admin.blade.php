@@ -27,11 +27,13 @@
         $verifikasiUrl = Route::has('super_admin.verifikasi.index') ? route('super_admin.verifikasi.index') : '#';
         $inventarisUrl = Route::has('super_admin.inventaris.index') ? route('super_admin.inventaris.index') : '#';
         $maintenanceUrl = Route::has('super_admin.maintenance.index') ? route('super_admin.maintenance.index') : '#';
+        $peminjamanUrl = Route::has('super_admin.peminjaman.index') ? route('super_admin.peminjaman.index') : '#';
         $rekapitulasiUrl = Route::has('super_admin.rekapitulasi.index') ? route('super_admin.rekapitulasi.index') : '#';
 
         $isVerifikasiActive = request()->routeIs('super_admin.verifikasi.*');
         $isInventarisActive = request()->routeIs('super_admin.inventaris.*');
         $isMaintenanceActive = request()->routeIs('super_admin.maintenance.*');
+        $isPeminjamanActive = request()->routeIs('super_admin.peminjaman.*');
         $isRekapitulasiActive = request()->routeIs('super_admin.rekapitulasi.*');
     @endphp
 
@@ -95,6 +97,15 @@
                         >
                             <i class="bi bi-wrench"></i>
                             <span>Maintenance Alat</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ $peminjamanUrl }}"
+                            class="simpul-admin-nav-link {{ $isPeminjamanActive ? 'active' : '' }}"
+                        >
+                            <i class="bi bi-arrow-left-right"></i>
+                            <span>Peminjaman Internal</span>
                         </a>
                     </li>
                     <li>
@@ -177,6 +188,15 @@
                             >
                                 <i class="bi bi-wrench"></i>
                                 <span>Maintenance Alat</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ $peminjamanUrl }}"
+                                class="simpul-admin-nav-link {{ $isPeminjamanActive ? 'active' : '' }}"
+                            >
+                                <i class="bi bi-arrow-left-right"></i>
+                                <span>Peminjaman Internal</span>
                             </a>
                         </li>
                         <li>

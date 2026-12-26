@@ -68,13 +68,15 @@ class PeminjamanInternalController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('admin.peminjaman.index', compact(
+        $context = $this->resolveContext();
+
+        return view('admin.peminjaman.index', array_merge(compact(
             'sedangDipinjam',
             'totalUnitKeluar',
             'dikembalikanBulanIni',
             'totalSemuaRiwayat',
             'peminjamans'
-        ));
+        ), $context));
     }
 
     /**
@@ -88,9 +90,11 @@ class PeminjamanInternalController extends Controller
             'maintenanceAlats.peralatan',
         ]);
 
-        return view('admin.peminjaman.show', [
+        $context = $this->resolveContext();
+
+        return view('admin.peminjaman.show', array_merge([
             'peminjaman' => $peminjamanInternal,
-        ]);
+        ], $context));
     }
 
     /**
@@ -104,6 +108,8 @@ class PeminjamanInternalController extends Controller
         $selectedPeralatanId = old('peralatan_id', $request->query('peralatan_id'));
         $selectedJumlah = max(1, (int) old('jumlah', $request->query('jumlah', 1)));
 
+        $context = $this->resolveContext();
+
         if ($request->has('items')) {
             $selectedIds = collect((array) $request->input('items', []))
                 ->map(fn ($id) => (int) $id)
@@ -113,7 +119,7 @@ class PeminjamanInternalController extends Controller
 
             if (empty($selectedIds)) {
                 return redirect()
-                    ->route('admin.keranjang.index')
+                    ->route($context['keranjangRoute'])
                     ->with('error', 'Pilih minimal 1 alat dari keranjang untuk dicatat peminjamannya.');
             }
 
@@ -124,7 +130,7 @@ class PeminjamanInternalController extends Controller
 
             if ($cartItems->isEmpty()) {
                 return redirect()
-                    ->route('admin.keranjang.index')
+                    ->route($context['keranjangRoute'])
                     ->with('error', 'Item keranjang tidak ditemukan. Silakan pilih ulang alat.');
             }
 
@@ -137,13 +143,13 @@ class PeminjamanInternalController extends Controller
                 ->get();
         }
 
-        return view('admin.peminjaman.create', compact(
+        return view('admin.peminjaman.create', array_merge(compact(
             'mode',
             'cartItems',
             'peralatans',
             'selectedPeralatanId',
             'selectedJumlah'
-        ));
+        ), $context));
     }
 
     /**
@@ -275,7 +281,7 @@ class PeminjamanInternalController extends Controller
         });
 
         return redirect()
-            ->route('admin.peminjaman.index')
+            ->route($this->resolveContext()['routePrefix'].'.index')
             ->with('success', "Peminjaman internal {$peminjaman->kode_peminjaman} berhasil dicatat dan stok katalog publik telah diperbarui.");
     }
 
@@ -308,7 +314,7 @@ class PeminjamanInternalController extends Controller
             $selectedDetailId = $activeDetails->first()?->id;
         }
 
-        return view('admin.peminjaman.return', compact('activeDetails', 'selectedDetailId'));
+        return view('admin.peminjaman.return', array_merge(compact('activeDetails', 'selectedDetailId'), $this->resolveContext()));
     }
 
     /**
@@ -436,8 +442,34 @@ class PeminjamanInternalController extends Controller
         }
 
         return redirect()
-            ->route('admin.peminjaman.index')
+            ->route($this->resolveContext()['routePrefix'].'.index')
             ->with('success', $message);
+    }
+
+    /**
+     * Tentukan layout dan prefix route berdasarkan panel pengakses (Admin vs Super Admin).
+     *
+     * @return array{layout: string, routePrefix: string, maintenancePrefix: string, katalogRoute: string, keranjangRoute: string}
+     */
+    private function resolveContext(): array
+    {
+        if (request()->routeIs('super_admin.*')) {
+            return [
+                'layout' => 'layouts.super_admin',
+                'routePrefix' => 'super_admin.peminjaman',
+                'maintenancePrefix' => 'super_admin.maintenance',
+                'katalogRoute' => 'admin.katalog.index',
+                'keranjangRoute' => 'admin.keranjang.index',
+            ];
+        }
+
+        return [
+            'layout' => 'layouts.admin',
+            'routePrefix' => 'admin.peminjaman',
+            'maintenancePrefix' => 'admin.maintenance',
+            'katalogRoute' => 'admin.katalog.index',
+            'keranjangRoute' => 'admin.keranjang.index',
+        ];
     }
 
     /**

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Kategori;
+use App\Models\Keranjang;
+use App\Models\KeranjangInternal;
 use App\Models\Peralatan;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -198,20 +200,23 @@ class InventarisController extends Controller
     }
 
     /**
-     * Menghapus data peralatan jika tidak sedang berada dalam transaksi aktif.
+     * Menghapus data peralatan:
+     * - Tolak jika masih berada di transaksi aktif (menunggu_verifikasi, disetujui, berjalan, dipinjam).
+     * - Soft delete jika masih memiliki riwayat transaksi lama atau maintenance (pertahankan file gambar).
+     * - Force delete beserta file gambar jika benar-benar tanpa riwayat.
      */
     public function destroy(Peralatan $peralatan): RedirectResponse
     {
-        $gambarPath = null;
+        $gambarPathToDelete = null;
         $statusHapus = null;
 
         try {
-            $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPath) {
+            $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPathToDelete) {
                 $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
                 $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
                     ->whereHas('penyewaan', function ($query) {
-                        $query->whereIn('status', ['disetujui', 'berjalan']);
+                        $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
                     })
                     ->exists();
 
@@ -225,10 +230,24 @@ class InventarisController extends Controller
                     return 'active_transaction';
                 }
 
-                $gambarPath = $lockedAlat->gambar;
-                $lockedAlat->delete();
+                // Bersihkan sisa item di keranjang publik & internal agar tidak macet saat checkout
+                Keranjang::where('peralatan_id', $lockedAlat->id)->delete();
+                KeranjangInternal::where('peralatan_id', $lockedAlat->id)->delete();
 
-                return 'deleted';
+                $hasHistory = $lockedAlat->detailPenyewaans()->exists()
+                    || $lockedAlat->detailPeminjamans()->exists()
+                    || $lockedAlat->maintenanceAlats()->exists();
+
+                if ($hasHistory) {
+                    $lockedAlat->delete();
+
+                    return 'soft_deleted';
+                }
+
+                $gambarPathToDelete = $lockedAlat->gambar;
+                $lockedAlat->forceDelete();
+
+                return 'force_deleted';
             });
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
@@ -246,8 +265,8 @@ class InventarisController extends Controller
                 ->with('error', 'Alat tidak dapat dihapus karena masih dalam transaksi aktif');
         }
 
-        if (! empty($gambarPath)) {
-            Storage::disk('public')->delete($gambarPath);
+        if ($statusHapus === 'force_deleted' && ! empty($gambarPathToDelete)) {
+            Storage::disk('public')->delete($gambarPathToDelete);
         }
 
         return redirect()
@@ -302,7 +321,7 @@ class InventarisController extends Controller
 
             'nama_alat.max' => 'Nama alat maksimal 100 karakter.',
             'kode_alat.max' => 'Kode alat maksimal 30 karakter.',
-            'kode_alat.unique' => 'Kode alat sudah digunakan oleh peralatan lain.',
+            'kode_alat.unique' => 'Kode alat sudah digunakan oleh peralatan lain atau data yang pernah diarsipkan.',
             'kategori_id.exists' => 'Kategori yang dipilih tidak valid.',
             'deskripsi.max' => 'Deskripsi maksimal 500 karakter.',
             'tarif_harian.numeric' => 'Harga sewa harus berupa angka.',
@@ -336,7 +355,8 @@ class InventarisController extends Controller
         $counter = 2;
 
         while (
-            Peralatan::where('slug', $slug)
+            Peralatan::withTrashed()
+                ->where('slug', $slug)
                 ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
                 ->exists()
         ) {
@@ -348,11 +368,13 @@ class InventarisController extends Controller
     }
 
     /**
-     * Membuat kode alat unik otomatis berformat ALT-XXX.
+     * Membuat kode alat unik otomatis berformat ALT-XXX (termasuk memeriksa data soft-deleted).
      */
     private function generateUniqueKodeAlat(): string
     {
-        $existingCodes = Peralatan::where('kode_alat', 'like', 'ALT-%')->pluck('kode_alat');
+        $existingCodes = Peralatan::withTrashed()
+            ->where('kode_alat', 'like', 'ALT-%')
+            ->pluck('kode_alat');
         $maxNumber = 0;
 
         foreach ($existingCodes as $code) {
@@ -369,7 +391,7 @@ class InventarisController extends Controller
         do {
             $candidate = 'ALT-'.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
             $nextNumber++;
-        } while (Peralatan::where('kode_alat', $candidate)->exists());
+        } while (Peralatan::withTrashed()->where('kode_alat', $candidate)->exists());
 
         return $candidate;
     }

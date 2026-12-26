@@ -1,18 +1,18 @@
-@extends('layouts.admin')
+@extends($layout)
 
 @section('title', 'Detail Peminjaman ' . $peminjaman->kode_peminjaman)
 
 @section('content')
     {{-- Baris Atas --}}
     <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
-        <a href="{{ route('admin.peminjaman.index') }}" class="simpul-back-link mt-0 fw-semibold">
+        <a href="{{ route($routePrefix.'.index') }}" class="simpul-back-link mt-0 fw-semibold">
             <i class="bi bi-arrow-left"></i>
             <span>Kembali ke Peminjaman Internal</span>
         </a>
 
         @if ($peminjaman->status === 'dipinjam')
             <a
-                href="{{ route('admin.peminjaman.return.form', ['peminjaman_id' => $peminjaman->id]) }}"
+                href="{{ route($routePrefix.'.return.form', ['peminjaman_id' => $peminjaman->id]) }}"
                 class="btn btn-simpul-primary px-4 py-2 text-nowrap"
             >
                 <i class="bi bi-box-arrow-in-left me-1"></i>
@@ -139,7 +139,7 @@
                                 <td class="text-end text-nowrap">
                                     @if ($sisa > 0)
                                         <a
-                                            href="{{ route('admin.peminjaman.return.form', ['detail_id' => $detail->id]) }}"
+                                            href="{{ route($routePrefix.'.return.form', ['detail_id' => $detail->id]) }}"
                                             class="btn-simpul-outline py-1 px-3"
                                             style="font-size: 0.78rem;"
                                         >
@@ -164,8 +164,8 @@
                 <h2 class="simpul-admin-section-title" style="font-size: 1.2rem;">
                     Tindak Lanjut Maintenance Terkait
                 </h2>
-                @if (Route::has('admin.maintenance.index'))
-                    <a href="{{ route('admin.maintenance.index') }}" class="simpul-admin-detail-link">
+                @if (Route::has($maintenancePrefix.'.index'))
+                    <a href="{{ route($maintenancePrefix.'.index') }}" class="simpul-admin-detail-link">
                         Lihat Semua Maintenance <i class="bi bi-arrow-right ms-1"></i>
                     </a>
                 @endif
@@ -187,7 +187,7 @@
                             @foreach ($peminjaman->maintenanceAlats as $mnt)
                                 <tr>
                                     <td class="fw-bold" style="color: var(--simpul-primary);">
-                                        <a href="{{ route('admin.maintenance.index', ['edit' => $mnt->id]) }}" class="text-decoration-none" style="color: inherit;">
+                                        <a href="{{ route($maintenancePrefix.'.index', ['edit' => $mnt->id]) }}" class="text-decoration-none" style="color: inherit;">
                                             {{ $mnt->kode_maintenance }}
                                         </a>
                                     </td>
@@ -202,7 +202,7 @@
                                         @else
                                             <span class="simpul-admin-badge simpul-admin-badge--rusak">Rusak</span>
                                         @endif
-                                        <a href="{{ route('admin.maintenance.index', ['edit' => $mnt->id]) }}" class="simpul-admin-detail-link ms-2">
+                                        <a href="{{ route($maintenancePrefix.'.index', ['edit' => $mnt->id]) }}" class="simpul-admin-detail-link ms-2">
                                             Kelola
                                         </a>
                                     </td>

@@ -52,6 +52,6 @@ class DetailPenyewaan extends Model
      */
     public function peralatan(): BelongsTo
     {
-        return $this->belongsTo(Peralatan::class);
+        return $this->belongsTo(Peralatan::class)->withTrashed();
     }
 }
