@@ -126,3 +126,39 @@ Route::middleware('auth')->group(function () {
 });
 
 
+Route::get('/fix-storage-sementara', function () {
+    $link = public_path('storage');
+    $target = storage_path('app/public');
+
+    if (is_link($link) && !file_exists($link)) {
+        unlink($link);
+    }
+
+    $hasilLink = 'Tautan sudah ada';
+    if (!file_exists($link) && !is_link($link)) {
+        \Illuminate\Support\Facades\Artisan::call('storage:link');
+        $hasilLink = trim(\Illuminate\Support\Facades\Artisan::output()) ?: 'storage:link selesai dijalankan';
+    }
+
+    $isiPerFolder = [];
+    if (is_dir($target)) {
+        foreach (array_diff(scandir($target), ['.', '..', '.gitignore']) as $item) {
+            $path = $target . '/' . $item;
+            if (is_dir($path)) {
+                $isiPerFolder[$item] = array_values(array_diff(scandir($path), ['.', '..']));
+            } else {
+                $isiPerFolder['(file)'][] = $item;
+            }
+        }
+    }
+
+    return response()->json([
+        'app_url' => config('app.url'),
+        'hasil_storage_link' => $hasilLink,
+        'public_storage_ada' => file_exists($link),
+        'public_storage_is_symlink' => is_link($link),
+        'target_symlink' => is_link($link) ? readlink($link) : 'BUKAN SYMLINK',
+        'storage_writable' => is_writable($target),
+        'isi_storage_public' => $isiPerFolder,
+    ], 200, [], JSON_PRETTY_PRINT);
+});
