@@ -1,0 +1,376 @@
+<?php
+
+namespace App\Http\Controllers\SuperAdmin;
+
+use App\Http\Controllers\Controller;
+use App\Models\Kategori;
+use App\Models\Peralatan;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Throwable;
+
+class InventarisController extends Controller
+{
+    /**
+     * Menampilkan daftar master data inventaris peralatan.
+     */
+    public function index(Request $request): View
+    {
+        $search = trim((string) $request->query('q', ''));
+        $kategoriId = $request->query('kategori_id');
+
+        $query = Peralatan::with('kategori')->orderByDesc('created_at');
+
+        if ($search !== '') {
+            $query->where(function ($subQuery) use ($search) {
+                $subQuery->where('nama_alat', 'like', '%'.$search.'%')
+                    ->orWhere('kode_alat', 'like', '%'.$search.'%');
+            });
+        }
+
+        if ($kategoriId !== null && $kategoriId !== '') {
+            $query->where('kategori_id', $kategoriId);
+        }
+
+        $peralatans = $query->paginate(10)->withQueryString();
+        $kategoris = Kategori::orderBy('nama_kategori')->get();
+
+        return view('super_admin.inventaris.index', compact(
+            'peralatans',
+            'kategoris',
+            'search',
+            'kategoriId',
+        ));
+    }
+
+    /**
+     * Menampilkan form tambah peralatan baru.
+     */
+    public function create(): View
+    {
+        $kategoris = Kategori::orderBy('nama_kategori')->get();
+
+        return view('super_admin.inventaris.create', compact('kategoris'));
+    }
+
+    /**
+     * Menyimpan data peralatan baru.
+     */
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(
+            $this->rules(isUpdate: false),
+            $this->messages()
+        );
+
+        $gambarPath = $request->file('gambar')->store('peralatans', 'public');
+
+        try {
+            DB::transaction(function () use ($validated, $gambarPath) {
+                $stokTersedia = (int) $validated['stok_tersedia'];
+                $stokTotalInput = $validated['stok_total'] ?? null;
+                $stokTotal = ($stokTotalInput !== null && $stokTotalInput !== '')
+                    ? max($stokTersedia, (int) $stokTotalInput)
+                    : $stokTersedia;
+
+                $kodeAlat = trim((string) ($validated['kode_alat'] ?? ''));
+                if ($kodeAlat === '') {
+                    $kodeAlat = $this->generateUniqueKodeAlat();
+                }
+
+                Peralatan::create([
+                    'kategori_id' => (int) $validated['kategori_id'],
+                    'kode_alat' => $kodeAlat,
+                    'nama_alat' => trim($validated['nama_alat']),
+                    'slug' => $this->generateUniqueSlug($validated['nama_alat']),
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'spesifikasi' => $validated['spesifikasi'] ?? null,
+                    'stok_total' => $stokTotal,
+                    'stok_tersedia' => $stokTersedia,
+                    'tarif_harian' => (float) $validated['tarif_harian'],
+                    'kondisi' => $validated['kondisi'],
+                    'gambar' => $gambarPath,
+                ]);
+            });
+        } catch (Throwable $e) {
+            Storage::disk('public')->delete($gambarPath);
+
+            throw $e;
+        }
+
+        return redirect()
+            ->route('super_admin.inventaris.index')
+            ->with('success', 'Data inventaris alat berhasil ditambahkan');
+    }
+
+    /**
+     * Menampilkan form ubah data peralatan.
+     */
+    public function edit(Peralatan $peralatan): View
+    {
+        $kategoris = Kategori::orderBy('nama_kategori')->get();
+
+        return view('super_admin.inventaris.edit', compact('peralatan', 'kategoris'));
+    }
+
+    /**
+     * Memperbarui data peralatan.
+     */
+    public function update(Request $request, Peralatan $peralatan): RedirectResponse
+    {
+        $validated = $request->validate(
+            $this->rules(isUpdate: true, ignoreId: $peralatan->id),
+            $this->messages()
+        );
+
+        $gambarBaruPath = null;
+        $gambarLamaPath = null;
+
+        if ($request->hasFile('gambar')) {
+            $gambarBaruPath = $request->file('gambar')->store('peralatans', 'public');
+        }
+
+        try {
+            DB::transaction(function () use ($peralatan, $validated, $gambarBaruPath, &$gambarLamaPath) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+
+                $stokTersediaBaru = (int) $validated['stok_tersedia'];
+                $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
+                $stokTotalLama = (int) $lockedAlat->stok_total;
+
+                $stokTotalInput = $validated['stok_total'] ?? null;
+                if ($stokTotalInput !== null && $stokTotalInput !== '' && (int) $stokTotalInput !== $stokTotalLama) {
+                    $stokTotalBaru = max($stokTersediaBaru, (int) $stokTotalInput);
+                } else {
+                    $deltaStok = $stokTersediaBaru - $stokTersediaLama;
+                    $stokTotalBaru = max($stokTersediaBaru, $stokTotalLama + $deltaStok);
+                }
+
+                $namaAlatBaru = trim($validated['nama_alat']);
+                $slugBaru = $namaAlatBaru === $lockedAlat->nama_alat
+                    ? $lockedAlat->slug
+                    : $this->generateUniqueSlug($namaAlatBaru, $lockedAlat->id);
+
+                $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
+                $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
+
+                $dataUpdate = [
+                    'kategori_id' => (int) $validated['kategori_id'],
+                    'kode_alat' => $kodeAlatBaru,
+                    'nama_alat' => $namaAlatBaru,
+                    'slug' => $slugBaru,
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'spesifikasi' => $validated['spesifikasi'] ?? null,
+                    'stok_total' => $stokTotalBaru,
+                    'stok_tersedia' => $stokTersediaBaru,
+                    'tarif_harian' => (float) $validated['tarif_harian'],
+                    'kondisi' => $validated['kondisi'],
+                ];
+
+                if ($gambarBaruPath !== null) {
+                    $gambarLamaPath = $lockedAlat->gambar;
+                    $dataUpdate['gambar'] = $gambarBaruPath;
+                }
+
+                $lockedAlat->update($dataUpdate);
+            });
+        } catch (Throwable $e) {
+            if ($gambarBaruPath !== null) {
+                Storage::disk('public')->delete($gambarBaruPath);
+            }
+
+            throw $e;
+        }
+
+        if ($gambarBaruPath !== null && ! empty($gambarLamaPath) && $gambarLamaPath !== $gambarBaruPath) {
+            Storage::disk('public')->delete($gambarLamaPath);
+        }
+
+        return redirect()
+            ->route('super_admin.inventaris.index')
+            ->with('success', 'Data inventaris alat berhasil diperbarui');
+    }
+
+    /**
+     * Menghapus data peralatan jika tidak sedang berada dalam transaksi aktif.
+     */
+    public function destroy(Peralatan $peralatan): RedirectResponse
+    {
+        $gambarPath = null;
+        $statusHapus = null;
+
+        try {
+            $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPath) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+
+                $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
+                    ->whereHas('penyewaan', function ($query) {
+                        $query->whereIn('status', ['disetujui', 'berjalan']);
+                    })
+                    ->exists();
+
+                $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
+                    ->whereHas('peminjamanInternal', function ($query) {
+                        $query->where('status', 'dipinjam');
+                    })
+                    ->exists();
+
+                if ($hasActivePenyewaan || $hasActivePeminjaman) {
+                    return 'active_transaction';
+                }
+
+                $gambarPath = $lockedAlat->gambar;
+                $lockedAlat->delete();
+
+                return 'deleted';
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23000') {
+                return redirect()
+                    ->route('super_admin.inventaris.index')
+                    ->with('error', 'Alat tidak dapat dihapus karena masih memiliki riwayat transaksi terkait.');
+            }
+
+            throw $e;
+        }
+
+        if ($statusHapus === 'active_transaction') {
+            return redirect()
+                ->route('super_admin.inventaris.index')
+                ->with('error', 'Alat tidak dapat dihapus karena masih dalam transaksi aktif');
+        }
+
+        if (! empty($gambarPath)) {
+            Storage::disk('public')->delete($gambarPath);
+        }
+
+        return redirect()
+            ->route('super_admin.inventaris.index')
+            ->with('success', 'Data inventaris alat berhasil dihapus');
+    }
+
+    /**
+     * Aturan validasi form tambah/ubah inventaris.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function rules(bool $isUpdate, ?int $ignoreId = null): array
+    {
+        $kodeAlatUnique = Rule::unique('peralatans', 'kode_alat');
+        if ($isUpdate && $ignoreId !== null) {
+            $kodeAlatUnique->ignore($ignoreId);
+        }
+
+        return [
+            'nama_alat' => ['required', 'string', 'max:100'],
+            'kode_alat' => ['nullable', 'string', 'max:30', $kodeAlatUnique],
+            'kategori_id' => ['required', 'exists:kategoris,id'],
+            'deskripsi' => ['nullable', 'string', 'max:500'],
+            'spesifikasi' => ['nullable', 'string'],
+            'tarif_harian' => ['required', 'numeric', 'min:0'],
+            'stok_total' => ['nullable', 'integer', 'min:0'],
+            'stok_tersedia' => $isUpdate
+                ? ['required', 'integer', 'min:0']
+                : ['required', 'integer', 'gt:0'],
+            'kondisi' => ['required', Rule::in(['baik', 'perlu_perawatan', 'rusak'])],
+            'gambar' => $isUpdate
+                ? ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048']
+                : ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ];
+    }
+
+    /**
+     * Pesan validasi kustom berbahasa Indonesia.
+     *
+     * @return array<string, string>
+     */
+    private function messages(): array
+    {
+        return [
+            'nama_alat.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'kategori_id.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'tarif_harian.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'stok_tersedia.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'kondisi.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'gambar.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+
+            'nama_alat.max' => 'Nama alat maksimal 100 karakter.',
+            'kode_alat.max' => 'Kode alat maksimal 30 karakter.',
+            'kode_alat.unique' => 'Kode alat sudah digunakan oleh peralatan lain.',
+            'kategori_id.exists' => 'Kategori yang dipilih tidak valid.',
+            'deskripsi.max' => 'Deskripsi maksimal 500 karakter.',
+            'tarif_harian.numeric' => 'Harga sewa harus berupa angka.',
+            'tarif_harian.min' => 'Harga sewa tidak boleh kurang dari 0.',
+            'stok_total.integer' => 'Stok total harus berupa bilangan bulat.',
+            'stok_total.min' => 'Stok total tidak boleh kurang dari 0.',
+            'stok_tersedia.integer' => 'Stok tersedia harus berupa bilangan bulat.',
+            'stok_tersedia.gt' => 'Stok tersedia harus lebih dari 0 saat menambah alat baru.',
+            'stok_tersedia.min' => 'Stok tersedia tidak boleh kurang dari 0.',
+            'kondisi.in' => 'Pilihan kondisi alat tidak valid.',
+
+            'gambar.uploaded' => 'Format atau ukuran file gambar tidak sesuai',
+            'gambar.file' => 'Format atau ukuran file gambar tidak sesuai',
+            'gambar.image' => 'Format atau ukuran file gambar tidak sesuai',
+            'gambar.mimes' => 'Format atau ukuran file gambar tidak sesuai',
+            'gambar.max' => 'Format atau ukuran file gambar tidak sesuai',
+        ];
+    }
+
+    /**
+     * Membuat slug unik dari nama alat untuk kompatibilitas route /katalog/{slug}.
+     */
+    private function generateUniqueSlug(string $namaAlat, ?int $ignoreId = null): string
+    {
+        $baseSlug = Str::slug($namaAlat);
+        if ($baseSlug === '') {
+            $baseSlug = 'alat';
+        }
+
+        $slug = $baseSlug;
+        $counter = 2;
+
+        while (
+            Peralatan::where('slug', $slug)
+                ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+                ->exists()
+        ) {
+            $slug = $baseSlug.'-'.$counter;
+            $counter++;
+        }
+
+        return $slug;
+    }
+
+    /**
+     * Membuat kode alat unik otomatis berformat ALT-XXX.
+     */
+    private function generateUniqueKodeAlat(): string
+    {
+        $existingCodes = Peralatan::where('kode_alat', 'like', 'ALT-%')->pluck('kode_alat');
+        $maxNumber = 0;
+
+        foreach ($existingCodes as $code) {
+            if (preg_match('/^ALT-(\d+)$/', (string) $code, $matches)) {
+                $num = (int) $matches[1];
+                if ($num > $maxNumber) {
+                    $maxNumber = $num;
+                }
+            }
+        }
+
+        $nextNumber = $maxNumber + 1;
+
+        do {
+            $candidate = 'ALT-'.str_pad((string) $nextNumber, 3, '0', STR_PAD_LEFT);
+            $nextNumber++;
+        } while (Peralatan::where('kode_alat', $candidate)->exists());
+
+        return $candidate;
+    }
+}

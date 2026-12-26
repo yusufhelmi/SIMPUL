@@ -9,6 +9,9 @@ use App\Http\Controllers\Public\KatalogController;
 use App\Http\Controllers\Public\KeranjangController;
 use App\Http\Controllers\Public\PenyewaanController;
 use App\Http\Controllers\Public\RiwayatController;
+use App\Http\Controllers\SuperAdmin\InventarisController;
+use App\Http\Controllers\SuperAdmin\RekapitulasiController;
+use App\Http\Controllers\SuperAdmin\VerifikasiTransaksiController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [KatalogController::class, 'landing'])->name('home');
@@ -82,9 +85,36 @@ Route::middleware('auth')->group(function () {
             Route::delete('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'destroy'])->name('maintenance.destroy');
         });
 
-    Route::get('/super-admin/dashboard', function () {
-        return view('dashboard.super_admin');
-    })->middleware('role:super_admin')->name('super_admin.dashboard');
+    Route::middleware('role:super_admin')
+        ->prefix('super-admin')
+        ->name('super_admin.')
+        ->group(function () {
+            Route::get('/dashboard', function () {
+                return redirect()->route('super_admin.verifikasi.index');
+            })->name('dashboard');
+
+            Route::get('/inventaris', [InventarisController::class, 'index'])->name('inventaris.index');
+            Route::get('/inventaris/create', [InventarisController::class, 'create'])->name('inventaris.create');
+            Route::post('/inventaris', [InventarisController::class, 'store'])->name('inventaris.store');
+            Route::get('/inventaris/{peralatan}/edit', [InventarisController::class, 'edit'])->name('inventaris.edit');
+            Route::put('/inventaris/{peralatan}', [InventarisController::class, 'update'])->name('inventaris.update');
+            Route::delete('/inventaris/{peralatan}', [InventarisController::class, 'destroy'])->name('inventaris.destroy');
+
+            Route::get('/verifikasi', [VerifikasiTransaksiController::class, 'index'])->name('verifikasi.index');
+            Route::get('/verifikasi/{penyewaan}', [VerifikasiTransaksiController::class, 'show'])->name('verifikasi.show');
+            Route::patch('/verifikasi/{penyewaan}/setujui', [VerifikasiTransaksiController::class, 'approve'])->name('verifikasi.approve');
+            Route::patch('/verifikasi/{penyewaan}/tolak', [VerifikasiTransaksiController::class, 'reject'])->name('verifikasi.reject');
+            Route::patch('/verifikasi/{penyewaan}/selesai', [VerifikasiTransaksiController::class, 'complete'])->name('verifikasi.complete');
+
+            Route::get('/rekapitulasi', [RekapitulasiController::class, 'index'])->name('rekapitulasi.index');
+            Route::get('/rekapitulasi/export/pdf', [RekapitulasiController::class, 'exportPdf'])->name('rekapitulasi.export.pdf');
+            Route::get('/rekapitulasi/export/excel', [RekapitulasiController::class, 'exportExcel'])->name('rekapitulasi.export.excel');
+
+            Route::get('/maintenance', [MaintenanceAlatController::class, 'index'])->name('maintenance.index');
+            Route::post('/maintenance', [MaintenanceAlatController::class, 'store'])->name('maintenance.store');
+            Route::patch('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'update'])->name('maintenance.update');
+            Route::delete('/maintenance/{maintenanceAlat}', [MaintenanceAlatController::class, 'destroy'])->name('maintenance.destroy');
+        });
 });
 
 

@@ -1,4 +1,4 @@
-@extends('layouts.admin')
+@extends($layout)
 
 @section('title', 'Kelola Data Maintenance Alat')
 
@@ -11,7 +11,7 @@
         $isUpdateValidation = old('form_type') === 'update';
         $isCreateValidation = old('form_type') === 'create';
 
-        $editAction = $isEditActive ? route('admin.maintenance.update', $selectedMaintenance) : '#';
+        $editAction = $isEditActive ? route($routePrefix.'.update', $selectedMaintenance) : '#';
         $editLabel = $isEditActive
             ? ($selectedMaintenance->peralatan?->kode_alat ?? '-') . ' — ' . ($selectedMaintenance->peralatan?->nama_alat ?? 'Peralatan') . ' (' . $selectedMaintenance->jumlah . ' unit • ' . $selectedMaintenance->kode_maintenance . ')'
             : '';
@@ -39,7 +39,7 @@
         </div>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <form method="GET" action="{{ route('admin.maintenance.index') }}" class="d-flex m-0">
+            <form method="GET" action="{{ route($routePrefix.'.index') }}" class="d-flex m-0">
                 @if ($activeStatus)
                     <input type="hidden" name="status" value="{{ $activeStatus }}">
                 @endif
@@ -94,25 +94,25 @@
     {{-- Baris Filter Kondisi (Pill Buttons) --}}
     <div class="simpul-category-pills mb-4">
         <a
-            href="{{ route('admin.maintenance.index', array_filter(['search' => request('search')])) }}"
+            href="{{ route($routePrefix.'.index', array_filter(['search' => request('search')])) }}"
             class="simpul-category-pill {{ ! $activeStatus ? 'active' : '' }}"
         >
             Semua Kondisi
         </a>
         <a
-            href="{{ route('admin.maintenance.index', array_filter(['status' => 'rusak', 'search' => request('search')])) }}"
+            href="{{ route($routePrefix.'.index', array_filter(['status' => 'rusak', 'search' => request('search')])) }}"
             class="simpul-category-pill {{ $activeStatus === 'rusak' ? 'active' : '' }}"
         >
             Rusak
         </a>
         <a
-            href="{{ route('admin.maintenance.index', array_filter(['status' => 'sedang_diperbaiki', 'search' => request('search')])) }}"
+            href="{{ route($routePrefix.'.index', array_filter(['status' => 'sedang_diperbaiki', 'search' => request('search')])) }}"
             class="simpul-category-pill {{ $activeStatus === 'sedang_diperbaiki' ? 'active' : '' }}"
         >
             Sedang Diperbaiki
         </a>
         <a
-            href="{{ route('admin.maintenance.index', array_filter(['status' => 'selesai_diperbaiki', 'search' => request('search')])) }}"
+            href="{{ route($routePrefix.'.index', array_filter(['status' => 'selesai_diperbaiki', 'search' => request('search')])) }}"
             class="simpul-category-pill {{ $activeStatus === 'selesai_diperbaiki' ? 'active' : '' }}"
         >
             Selesai Diperbaiki
@@ -179,7 +179,7 @@
                                         type="button"
                                         class="btn btn-link p-0 simpul-admin-detail-link text-decoration-underline btn-ubah-status"
                                         data-id="{{ $item->id }}"
-                                        data-action="{{ route('admin.maintenance.update', $item) }}"
+                                        data-action="{{ route($routePrefix.'.update', $item) }}"
                                         data-label="{{ $selectedLabel }}"
                                         data-status="{{ $item->status_kondisi }}"
                                         data-qty="{{ $item->jumlah }}"
@@ -193,7 +193,7 @@
 
                                     <form
                                         method="POST"
-                                        action="{{ route('admin.maintenance.destroy', $item) }}"
+                                        action="{{ route($routePrefix.'.destroy', $item) }}"
                                         class="m-0 d-inline"
                                         onsubmit="return confirm(@js($confirmDeleteText));"
                                     >
@@ -243,7 +243,7 @@
                                     <p class="small text-muted mb-3">
                                         Tidak ada catatan maintenance yang cocok dengan kata kunci atau filter kondisi yang dipilih.
                                     </p>
-                                    <a href="{{ route('admin.maintenance.index') }}" class="btn-simpul-outline px-4 py-2">
+                                    <a href="{{ route($routePrefix.'.index') }}" class="btn-simpul-outline px-4 py-2">
                                         Reset Filter
                                     </a>
                                 @endif
@@ -384,7 +384,7 @@
     <div class="modal fade" id="modalTambahMaintenance" tabindex="-1" aria-labelledby="modalTambahMaintenanceLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content rounded-4 border" style="border-color: var(--simpul-border) !important;">
-                <form method="POST" action="{{ route('admin.maintenance.store') }}" id="formTambahMaintenance">
+                <form method="POST" action="{{ route($routePrefix.'.store') }}" id="formTambahMaintenance">
                     @csrf
                     <input type="hidden" name="form_type" value="create">
 

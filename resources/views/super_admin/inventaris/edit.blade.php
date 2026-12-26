@@ -1,0 +1,260 @@
+@extends('layouts.super_admin')
+
+@section('title', 'Ubah Alat')
+
+@push('styles')
+    <style>
+        .simpul-preview-box {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            max-width: 280px;
+            border-radius: 12px;
+            border: 1px dashed var(--simpul-input-border);
+            background-color: var(--simpul-admin-sidebar-bg);
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .simpul-preview-box img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+    </style>
+@endpush
+
+@section('content')
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb simpul-breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ route('super_admin.inventaris.index') }}">Master Inventaris</a></li>
+            <li class="breadcrumb-item active" aria-current="page">Ubah Alat</li>
+        </ol>
+    </nav>
+
+    <div class="mb-4">
+        <h1 class="simpul-admin-page-title">Ubah Data Alat</h1>
+        <p class="simpul-admin-page-subtitle">
+            Perbarui informasi untuk <strong>{{ $peralatan->nama_alat }}</strong> (<code>{{ $peralatan->kode_alat }}</code>).
+        </p>
+    </div>
+
+    <div class="simpul-admin-table-card p-4">
+        <form method="POST" action="{{ route('super_admin.inventaris.update', $peralatan) }}" enctype="multipart/form-data" novalidate>
+            @csrf
+            @method('PUT')
+
+            <div class="row g-4">
+                <div class="col-12 col-lg-8">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-8">
+                            <label for="nama_alat" class="simpul-form-label">Nama Alat <span class="text-danger">*</span></label>
+                            <input
+                                type="text"
+                                id="nama_alat"
+                                name="nama_alat"
+                                value="{{ old('nama_alat', $peralatan->nama_alat) }}"
+                                class="form-control simpul-form-control @error('nama_alat') is-invalid @enderror"
+                                required
+                            >
+                            @error('nama_alat')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="kode_alat" class="simpul-form-label">Kode Alat</label>
+                            <input
+                                type="text"
+                                id="kode_alat"
+                                name="kode_alat"
+                                value="{{ old('kode_alat', $peralatan->kode_alat) }}"
+                                class="form-control simpul-form-control @error('kode_alat') is-invalid @enderror"
+                            >
+                            @error('kode_alat')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="kategori_id" class="simpul-form-label">Kategori <span class="text-danger">*</span></label>
+                            <select
+                                id="kategori_id"
+                                name="kategori_id"
+                                class="form-select simpul-form-control @error('kategori_id') is-invalid @enderror"
+                                required
+                            >
+                                <option value="">-- Pilih Kategori --</option>
+                                @foreach ($kategoris as $kategori)
+                                    <option
+                                        value="{{ $kategori->id }}"
+                                        @selected((string) old('kategori_id', $peralatan->kategori_id) === (string) $kategori->id)
+                                    >
+                                        {{ $kategori->nama_kategori }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('kategori_id')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="kondisi" class="simpul-form-label">Kondisi <span class="text-danger">*</span></label>
+                            <select
+                                id="kondisi"
+                                name="kondisi"
+                                class="form-select simpul-form-control @error('kondisi') is-invalid @enderror"
+                                required
+                            >
+                                <option value="baik" @selected(old('kondisi', $peralatan->kondisi) === 'baik')>Baik</option>
+                                <option value="perlu_perawatan" @selected(old('kondisi', $peralatan->kondisi) === 'perlu_perawatan')>Perlu Perawatan</option>
+                                <option value="rusak" @selected(old('kondisi', $peralatan->kondisi) === 'rusak')>Rusak</option>
+                            </select>
+                            @error('kondisi')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="tarif_harian" class="simpul-form-label">Harga Sewa (Rp / Hari) <span class="text-danger">*</span></label>
+                            <input
+                                type="number"
+                                id="tarif_harian"
+                                name="tarif_harian"
+                                value="{{ old('tarif_harian', (int) $peralatan->tarif_harian) }}"
+                                min="0"
+                                step="1000"
+                                class="form-control simpul-form-control @error('tarif_harian') is-invalid @enderror"
+                                required
+                            >
+                            @error('tarif_harian')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="stok_total" class="simpul-form-label">Stok Total</label>
+                            <input
+                                type="number"
+                                id="stok_total"
+                                name="stok_total"
+                                value="{{ old('stok_total', $peralatan->stok_total) }}"
+                                min="0"
+                                class="form-control simpul-form-control @error('stok_total') is-invalid @enderror"
+                            >
+                            @error('stok_total')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4">
+                            <label for="stok_tersedia" class="simpul-form-label">Stok Tersedia <span class="text-danger">*</span></label>
+                            <input
+                                type="number"
+                                id="stok_tersedia"
+                                name="stok_tersedia"
+                                value="{{ old('stok_tersedia', $peralatan->stok_tersedia) }}"
+                                min="0"
+                                class="form-control simpul-form-control @error('stok_tersedia') is-invalid @enderror"
+                                required
+                            >
+                            @error('stok_tersedia')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12">
+                            <label for="deskripsi" class="simpul-form-label">Deskripsi</label>
+                            <textarea
+                                id="deskripsi"
+                                name="deskripsi"
+                                rows="4"
+                                class="form-control simpul-form-control @error('deskripsi') is-invalid @enderror"
+                            >{{ old('deskripsi', $peralatan->deskripsi) }}</textarea>
+                            @error('deskripsi')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12">
+                            <label for="spesifikasi" class="simpul-form-label">Spesifikasi (Opsional)</label>
+                            <textarea
+                                id="spesifikasi"
+                                name="spesifikasi"
+                                rows="3"
+                                class="form-control simpul-form-control @error('spesifikasi') is-invalid @enderror"
+                            >{{ old('spesifikasi', $peralatan->spesifikasi) }}</textarea>
+                            @error('spesifikasi')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-4">
+                    <label for="gambar" class="simpul-form-label">Foto Alat</label>
+                    <div class="simpul-preview-box mb-3" id="gambarPreviewBox">
+                        <img
+                            src="{{ $peralatan->gambar_url }}"
+                            alt="Pratinjau gambar {{ $peralatan->nama_alat }}"
+                            id="gambarPreview"
+                        >
+                    </div>
+                    <input
+                        type="file"
+                        id="gambar"
+                        name="gambar"
+                        accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                        class="form-control simpul-form-control @error('gambar') is-invalid @enderror"
+                    >
+                    <div class="form-text small" style="color: var(--simpul-text-muted);">
+                        Biarkan kosong jika tidak ingin mengganti foto. Format JPG, JPEG, atau PNG (maks. 2 MB).
+                    </div>
+                    @error('gambar')
+                        <div class="invalid-feedback d-block">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+
+            <hr class="my-4" style="border-color: var(--simpul-callout-border);">
+
+            <div class="d-flex flex-wrap gap-2">
+                <button type="submit" class="btn btn-simpul-primary px-4">
+                    <i class="bi bi-check-lg me-1"></i> Simpan Perubahan
+                </button>
+                <a href="{{ route('super_admin.inventaris.index') }}" class="btn btn-simpul-outline px-4">
+                    Batal
+                </a>
+            </div>
+        </form>
+    </div>
+@endsection
+
+@push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const input = document.getElementById('gambar');
+            const preview = document.getElementById('gambarPreview');
+            if (!input || !preview) return;
+
+            const defaultSrc = preview.getAttribute('src');
+
+            input.addEventListener('change', function () {
+                const file = input.files && input.files[0];
+                if (!file) {
+                    preview.setAttribute('src', defaultSrc);
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    preview.setAttribute('src', e.target.result);
+                };
+                reader.readAsDataURL(file);
+            });
+        });
+    </script>
+@endpush

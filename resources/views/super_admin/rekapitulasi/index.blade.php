@@ -1,0 +1,361 @@
+@extends('layouts.super_admin')
+
+@section('title', 'Rekapitulasi & Laporan')
+
+@section('content')
+    @php
+        $exportParams = array_filter([
+            'jenis_laporan' => $jenisLaporan,
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+        ], fn ($value) => $value !== null && $value !== '');
+
+        $statusPenyewaanMap = [
+            'menunggu_verifikasi' => ['label' => 'Menunggu Verifikasi', 'class' => 'simpul-admin-badge--dipinjam'],
+            'disetujui' => ['label' => 'Disetujui', 'class' => 'simpul-admin-badge--dikembalikan'],
+            'berjalan' => ['label' => 'Sedang Disewa', 'class' => 'simpul-admin-badge--dikembalikan'],
+            'selesai' => ['label' => 'Selesai', 'class' => 'simpul-admin-badge--muted'],
+            'ditolak' => ['label' => 'Ditolak', 'class' => 'simpul-admin-badge--rusak'],
+            'dibatalkan' => ['label' => 'Dibatalkan', 'class' => 'simpul-admin-badge--muted'],
+        ];
+
+        $statusPeminjamanMap = [
+            'dipinjam' => ['label' => 'Dipinjam', 'class' => 'simpul-admin-badge--dipinjam'],
+            'dikembalikan' => ['label' => 'Dikembalikan', 'class' => 'simpul-admin-badge--dikembalikan'],
+        ];
+
+        $kondisiMap = [
+            'baik' => ['label' => 'Baik', 'class' => 'simpul-admin-badge--dikembalikan'],
+            'perlu_perawatan' => ['label' => 'Perlu Perawatan', 'class' => 'simpul-admin-badge--dipinjam'],
+            'rusak' => ['label' => 'Rusak', 'class' => 'simpul-admin-badge--rusak'],
+        ];
+    @endphp
+
+    {{-- Header Halaman & Tombol Cetak / Export (selalu aktif meski data kosong) --}}
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
+        <div>
+            <h1 class="simpul-admin-page-title">Rekapitulasi &amp; Laporan</h1>
+            <p class="simpul-admin-page-subtitle">
+                Lihat ringkasan inventaris stok akhir, penyewaan publik, atau peminjaman internal, lalu ekspor ke PDF atau Excel.
+            </p>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <a
+                href="{{ route('super_admin.rekapitulasi.export.excel', $exportParams) }}"
+                class="btn btn-simpul-outline d-inline-flex align-items-center gap-2 text-nowrap px-3"
+            >
+                <i class="bi bi-file-earmark-spreadsheet"></i>
+                <span>Export Excel</span>
+            </a>
+            <a
+                href="{{ route('super_admin.rekapitulasi.export.pdf', $exportParams) }}"
+                class="btn btn-simpul-primary d-inline-flex align-items-center gap-2 text-nowrap px-3"
+            >
+                <i class="bi bi-file-earmark-pdf"></i>
+                <span>Cetak PDF</span>
+            </a>
+        </div>
+    </div>
+
+    {{-- Card Filter Laporan --}}
+    <div class="simpul-admin-table-card p-3 p-md-4 mb-4" style="background-color: var(--simpul-admin-sidebar-bg);">
+        <form method="GET" action="{{ route('super_admin.rekapitulasi.index') }}" class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label for="jenis_laporan" class="simpul-form-label">Jenis Rekapitulasi</label>
+                <select id="jenis_laporan" name="jenis_laporan" class="form-select simpul-form-control">
+                    @foreach ($jenisOptions as $key => $label)
+                        <option value="{{ $key }}" @selected($jenisLaporan === $key)>
+                            {{ $label }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-3">
+                <label for="tanggal_mulai" class="simpul-form-label">Tanggal Mulai</label>
+                <input
+                    type="date"
+                    id="tanggal_mulai"
+                    name="tanggal_mulai"
+                    value="{{ $tanggalMulai }}"
+                    class="form-control simpul-form-control"
+                >
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-3">
+                <label for="tanggal_akhir" class="simpul-form-label">Tanggal Akhir</label>
+                <input
+                    type="date"
+                    id="tanggal_akhir"
+                    name="tanggal_akhir"
+                    value="{{ $tanggalAkhir }}"
+                    class="form-control simpul-form-control"
+                >
+            </div>
+
+            <div class="col-12 col-md-2 d-grid">
+                <button type="submit" class="btn btn-simpul-primary py-2">
+                    Tampilkan
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {{-- Kartu Ringkasan Sesuai Jenis Laporan --}}
+    @if ($jenisLaporan === 'inventaris' && ($tanggalMulai || $tanggalAkhir))
+        <p class="small mb-2" style="color: var(--simpul-text-muted);">
+            <i class="bi bi-info-circle me-1"></i>
+            Menampilkan peralatan berdasarkan tanggal input data (<code>created_at</code>)
+            @if ($tanggalMulai && $tanggalAkhir)
+                periode <strong>{{ $tanggalMulai }}</strong> s.d. <strong>{{ $tanggalAkhir }}</strong>.
+            @elseif ($tanggalMulai)
+                mulai <strong>{{ $tanggalMulai }}</strong>.
+            @else
+                sampai <strong>{{ $tanggalAkhir }}</strong>.
+            @endif
+        </p>
+    @endif
+
+    <div class="row g-3 mb-4">
+        @if ($jenisLaporan === 'inventaris')
+            <div class="col-6 col-xl-3">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Jenis Alat</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_jenis'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Item terdaftar pada filter ini</p>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Stok Keseluruhan</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_stok'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Akumulasi stok total</p>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Stok Tersedia</p>
+                    <p class="simpul-admin-stat-value simpul-admin-stat-value--green">{{ $summary['total_tersedia'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Siap disewakan / dipinjam</p>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Unit Keluar / Terpakai</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_terpakai'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Selisih stok total &amp; tersedia</p>
+                </div>
+            </div>
+        @elseif ($jenisLaporan === 'peminjaman')
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Transaksi Internal</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_transaksi'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Pada periode terpilih</p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Unit Dipinjam</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_unit'] ?? 0 }}</p>
+                    <p class="simpul-admin-stat-caption">Seluruh unit peralatan keluar</p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Rincian Status</p>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <span class="simpul-admin-badge simpul-admin-badge--dipinjam">
+                            Dipinjam: {{ $summary['sedang_dipinjam'] ?? 0 }}
+                        </span>
+                        <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">
+                            Dikembalikan: {{ $summary['dikembalikan'] ?? 0 }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        @else
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Transaksi Sewa</p>
+                    <p class="simpul-admin-stat-value">{{ $summary['total_transaksi'] ?? 0 }}</p>
+                    @if (! empty($summary['status_counts']))
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            @foreach ($summary['status_counts'] as $stKey => $stCount)
+                                @php
+                                    $stMeta = $statusPenyewaanMap[$stKey] ?? ['label' => ucfirst(str_replace('_', ' ', $stKey)), 'class' => 'simpul-admin-badge--muted'];
+                                @endphp
+                                <span class="simpul-admin-badge {{ $stMeta['class'] }}" style="font-size: 0.68rem; padding: 0.2rem 0.55rem;">
+                                    {{ $stMeta['label'] }}: {{ $stCount }}
+                                </span>
+                            @endforeach
+                        </div>
+                    @else
+                        <p class="simpul-admin-stat-caption">Pada periode terpilih</p>
+                    @endif
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Nilai Transaksi</p>
+                    <p class="simpul-admin-stat-value fs-3">Rp {{ number_format((float) ($summary['total_nilai'] ?? 0), 0, ',', '.') }}</p>
+                    <p class="simpul-admin-stat-caption">Akumulasi total biaya sewa</p>
+                </div>
+            </div>
+            <div class="col-12 col-md-4">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Denda</p>
+                    <p class="simpul-admin-stat-value fs-3">Rp {{ number_format((float) ($summary['total_denda'] ?? 0), 0, ',', '.') }}</p>
+                    <p class="simpul-admin-stat-caption">Keterlambatan / kerusakan</p>
+                </div>
+            </div>
+        @endif
+    </div>
+
+    {{-- Tabel Rekapitulasi --}}
+    <div class="simpul-admin-table-card">
+        <div class="table-responsive">
+            <table class="table simpul-admin-table align-middle">
+                @if ($jenisLaporan === 'inventaris')
+                    <thead>
+                        <tr>
+                            <th>Kode Alat</th>
+                            <th>Nama Alat</th>
+                            <th>Kategori</th>
+                            <th>Kondisi</th>
+                            <th class="text-end">Harga Sewa</th>
+                            <th class="text-center">Stok Total</th>
+                            <th class="text-center">Stok Tersedia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($rows as $alat)
+                            @php
+                                $kondisi = $kondisiMap[$alat->kondisi] ?? [
+                                    'label' => ucfirst(str_replace('_', ' ', (string) $alat->kondisi)),
+                                    'class' => 'simpul-admin-badge--muted',
+                                ];
+                            @endphp
+                            <tr>
+                                <td><code>{{ $alat->kode_alat }}</code></td>
+                                <td class="fw-semibold">{{ $alat->nama_alat }}</td>
+                                <td>{{ $alat->kategori?->nama_kategori ?? '-' }}</td>
+                                <td>
+                                    <span class="simpul-admin-badge {{ $kondisi['class'] }}">{{ $kondisi['label'] }}</span>
+                                </td>
+                                <td class="text-end text-nowrap">Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}</td>
+                                <td class="text-center">{{ $alat->stok_total }}</td>
+                                <td class="text-center fw-bold {{ $alat->stok_tersedia <= 0 ? 'text-danger' : '' }}">{{ $alat->stok_tersedia }}</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="7" class="text-center py-5">
+                                    <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                                    <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                @elseif ($jenisLaporan === 'peminjaman')
+                    <thead>
+                        <tr>
+                            <th>Kode Pinjam</th>
+                            <th>Kegiatan</th>
+                            <th>Petugas</th>
+                            <th>Periode Pinjam</th>
+                            <th>Item Alat</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($rows as $pinjam)
+                            @php
+                                $badge = $statusPeminjamanMap[$pinjam->status] ?? [
+                                    'label' => ucfirst((string) $pinjam->status),
+                                    'class' => 'simpul-admin-badge--muted',
+                                ];
+                                $itemText = $pinjam->detailPeminjamans
+                                    ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
+                                    ->implode(', ');
+                            @endphp
+                            <tr>
+                                <td><code>{{ $pinjam->kode_peminjaman }}</code></td>
+                                <td class="fw-semibold">{{ $pinjam->nama_kegiatan }}</td>
+                                <td>{{ $pinjam->user?->name ?? '-' }}</td>
+                                <td class="text-nowrap">
+                                    {{ $pinjam->tanggal_pinjam?->format('Y-m-d') }}
+                                    s.d.
+                                    {{ $pinjam->tanggal_kembali?->format('Y-m-d') ?? ($pinjam->tanggal_kembali_rencana?->format('Y-m-d') ?? '-') }}
+                                </td>
+                                <td style="max-width: 260px;">{{ $itemText !== '' ? $itemText : '-' }}</td>
+                                <td>
+                                    <span class="simpul-admin-badge {{ $badge['class'] }}">{{ $badge['label'] }}</span>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="text-center py-5">
+                                    <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                                    <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                @else
+                    <thead>
+                        <tr>
+                            <th>ID Transaksi</th>
+                            <th>Penyewa</th>
+                            <th>Periode Sewa</th>
+                            <th>Status</th>
+                            <th class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($rows as $sewa)
+                            @php
+                                $badge = $statusPenyewaanMap[$sewa->status] ?? [
+                                    'label' => ucfirst(str_replace('_', ' ', (string) $sewa->status)),
+                                    'class' => 'simpul-admin-badge--muted',
+                                ];
+                            @endphp
+                            <tr>
+                                <td><code>#{{ $sewa->kode_transaksi }}</code></td>
+                                <td class="fw-semibold">{{ $sewa->user?->name ?? '-' }}</td>
+                                <td class="text-nowrap">
+                                    {{ $sewa->tanggal_mulai?->format('Y-m-d') }} s.d. {{ $sewa->tanggal_selesai?->format('Y-m-d') }}
+                                </td>
+                                <td>
+                                    <span class="simpul-admin-badge {{ $badge['class'] }}">{{ $badge['label'] }}</span>
+                                </td>
+                                <td class="text-end fw-semibold text-nowrap">
+                                    Rp {{ number_format((float) $sewa->total_biaya, 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="5" class="text-center py-5">
+                                    <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
+                                    <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
+                                </td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                    @if ($rows->isNotEmpty())
+                        <tfoot>
+                            <tr style="background-color: var(--simpul-admin-sidebar-bg);">
+                                <td colspan="4" class="fw-bold py-3 px-4" style="color: var(--simpul-text);">
+                                    Total Nilai Transaksi Periode Ini
+                                </td>
+                                <td class="text-end fw-bold py-3 px-4 text-nowrap" style="color: var(--simpul-primary); font-size: 1rem;">
+                                    Rp {{ number_format((float) ($summary['total_nilai'] ?? 0), 0, ',', '.') }}
+                                </td>
+                            </tr>
+                        </tfoot>
+                    @endif
+                @endif
+            </table>
+        </div>
+    </div>
+@endsection

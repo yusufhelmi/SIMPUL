@@ -1,0 +1,305 @@
+<?php
+
+namespace App\Http\Controllers\SuperAdmin;
+
+use App\Exports\RekapitulasiExport;
+use App\Http\Controllers\Controller;
+use App\Models\PeminjamanInternal;
+use App\Models\Penyewaan;
+use App\Models\Peralatan;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class RekapitulasiController extends Controller
+{
+    /**
+     * Daftar label jenis laporan yang didukung.
+     *
+     * @var array<string, string>
+     */
+    private const JENIS_LAPORAN_LABELS = [
+        'inventaris' => 'Inventaris / Stok Akhir',
+        'penyewaan' => 'Penyewaan Publik',
+        'peminjaman' => 'Peminjaman Internal',
+    ];
+
+    /**
+     * Menampilkan halaman Laporan Rekapitulasi dengan filter jenis laporan & periode tanggal.
+     */
+    public function index(Request $request): View|RedirectResponse
+    {
+        $filter = $this->parseAndValidateFilter($request);
+
+        if ($filter['error'] !== null) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', [
+                    'jenis_laporan' => $filter['jenis_laporan'],
+                ])
+                ->with('error', $filter['error']);
+        }
+
+        $reportData = $this->buildReportData(
+            $filter['jenis_laporan'],
+            $filter['tanggal_mulai'],
+            $filter['tanggal_akhir'],
+        );
+
+        return view('super_admin.rekapitulasi.index', [
+            'jenisLaporan' => $filter['jenis_laporan'],
+            'jenisLabel' => self::JENIS_LAPORAN_LABELS[$filter['jenis_laporan']],
+            'jenisOptions' => self::JENIS_LAPORAN_LABELS,
+            'tanggalMulai' => $filter['tanggal_mulai'],
+            'tanggalAkhir' => $filter['tanggal_akhir'],
+            'rows' => $reportData['rows'],
+            'summary' => $reportData['summary'],
+        ]);
+    }
+
+    /**
+     * Ekspor laporan rekapitulasi ke PDF (A4 landscape via DomPDF).
+     */
+    public function exportPdf(Request $request): Response|RedirectResponse
+    {
+        $filter = $this->parseAndValidateFilter($request);
+
+        if ($filter['error'] !== null) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', [
+                    'jenis_laporan' => $filter['jenis_laporan'],
+                ])
+                ->with('error', $filter['error']);
+        }
+
+        $reportData = $this->buildReportData(
+            $filter['jenis_laporan'],
+            $filter['tanggal_mulai'],
+            $filter['tanggal_akhir'],
+        );
+
+        if ($reportData['rows']->isEmpty()) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', $this->filterQueryParams($filter))
+                ->with('error', 'Tidak ada data untuk dicetak');
+        }
+
+        $filename = 'laporan-simpul-'.$filter['jenis_laporan'].'-'.now()->format('Ymd').'.pdf';
+
+        $pdf = Pdf::loadView('super_admin.rekapitulasi.pdf', [
+            'jenisLaporan' => $filter['jenis_laporan'],
+            'jenisLabel' => self::JENIS_LAPORAN_LABELS[$filter['jenis_laporan']],
+            'tanggalMulai' => $filter['tanggal_mulai'],
+            'tanggalAkhir' => $filter['tanggal_akhir'],
+            'rows' => $reportData['rows'],
+            'summary' => $reportData['summary'],
+            'printedAt' => now()->format('d/m/Y H:i'),
+        ])
+            ->setPaper('a4', 'landscape')
+            ->setOptions([
+                'defaultFont' => 'DejaVu Sans',
+                'isRemoteEnabled' => false,
+            ]);
+
+        return $pdf->download($filename);
+    }
+
+    /**
+     * Ekspor laporan rekapitulasi ke Excel (.xlsx via Laravel Excel).
+     */
+    public function exportExcel(Request $request): BinaryFileResponse|RedirectResponse
+    {
+        $filter = $this->parseAndValidateFilter($request);
+
+        if ($filter['error'] !== null) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', [
+                    'jenis_laporan' => $filter['jenis_laporan'],
+                ])
+                ->with('error', $filter['error']);
+        }
+
+        $reportData = $this->buildReportData(
+            $filter['jenis_laporan'],
+            $filter['tanggal_mulai'],
+            $filter['tanggal_akhir'],
+        );
+
+        if ($reportData['rows']->isEmpty()) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', $this->filterQueryParams($filter))
+                ->with('error', 'Tidak ada data untuk dicetak');
+        }
+
+        if (! class_exists(\Maatwebsite\Excel\Facades\Excel::class)) {
+            return redirect()
+                ->route('super_admin.rekapitulasi.index', $this->filterQueryParams($filter))
+                ->with('error', 'Paket maatwebsite/excel belum terpasang karena ekstensi PHP ext-zip belum aktif.');
+        }
+
+        $filename = 'laporan-simpul-'.$filter['jenis_laporan'].'-'.now()->format('Ymd').'.xlsx';
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new RekapitulasiExport(
+                $filter['jenis_laporan'],
+                $reportData['rows'],
+                $reportData['summary'],
+            ),
+            $filename
+        );
+    }
+
+    /**
+     * Validasi terpusat parameter filter laporan untuk index, PDF, dan Excel.
+     *
+     * @return array{jenis_laporan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}
+     */
+    private function parseAndValidateFilter(Request $request): array
+    {
+        $jenisLaporan = (string) $request->query('jenis_laporan', 'penyewaan');
+        if (! array_key_exists($jenisLaporan, self::JENIS_LAPORAN_LABELS)) {
+            $jenisLaporan = 'penyewaan';
+        }
+
+        $tanggalMulai = $request->query('tanggal_mulai');
+        $tanggalAkhir = $request->query('tanggal_akhir');
+        $tanggalMulai = ($tanggalMulai !== null && $tanggalMulai !== '') ? trim((string) $tanggalMulai) : null;
+        $tanggalAkhir = ($tanggalAkhir !== null && $tanggalAkhir !== '') ? trim((string) $tanggalAkhir) : null;
+
+        $validator = Validator::make([
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+        ], [
+            'tanggal_mulai' => ['nullable', 'date_format:Y-m-d'],
+            'tanggal_akhir' => ['nullable', 'date_format:Y-m-d'],
+        ]);
+
+        if ($validator->fails()) {
+            return [
+                'jenis_laporan' => $jenisLaporan,
+                'tanggal_mulai' => null,
+                'tanggal_akhir' => null,
+                'error' => 'Rentang tanggal tidak valid',
+            ];
+        }
+
+        if ($tanggalMulai !== null && $tanggalAkhir !== null) {
+            $mulai = Carbon::createFromFormat('Y-m-d', $tanggalMulai)->startOfDay();
+            $akhir = Carbon::createFromFormat('Y-m-d', $tanggalAkhir)->startOfDay();
+
+            if ($akhir->lt($mulai)) {
+                return [
+                    'jenis_laporan' => $jenisLaporan,
+                    'tanggal_mulai' => $tanggalMulai,
+                    'tanggal_akhir' => $tanggalAkhir,
+                    'error' => 'Rentang tanggal tidak valid',
+                ];
+            }
+        }
+
+        return [
+            'jenis_laporan' => $jenisLaporan,
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_akhir' => $tanggalAkhir,
+            'error' => null,
+        ];
+    }
+
+    /**
+     * Ambil parameter query filter untuk redirect kembali ke halaman index.
+     *
+     * @param  array{jenis_laporan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}  $filter
+     * @return array<string, string>
+     */
+    private function filterQueryParams(array $filter): array
+    {
+        return array_filter([
+            'jenis_laporan' => $filter['jenis_laporan'],
+            'tanggal_mulai' => $filter['tanggal_mulai'],
+            'tanggal_akhir' => $filter['tanggal_akhir'],
+        ], fn ($value) => $value !== null && $value !== '');
+    }
+
+    /**
+     * Query terpusat yang dipakai bersama oleh tampilan web, PDF, dan Excel.
+     *
+     * @return array{rows: Collection<int, mixed>, summary: array<string, mixed>}
+     */
+    private function buildReportData(string $jenisLaporan, ?string $tanggalMulai, ?string $tanggalAkhir): array
+    {
+        if ($jenisLaporan === 'inventaris') {
+            $rows = Peralatan::with('kategori')
+                ->when($tanggalMulai !== null, fn ($query) => $query->where(
+                    'created_at',
+                    '>=',
+                    Carbon::createFromFormat('Y-m-d', $tanggalMulai)->startOfDay()
+                ))
+                ->when($tanggalAkhir !== null, fn ($query) => $query->where(
+                    'created_at',
+                    '<=',
+                    Carbon::createFromFormat('Y-m-d', $tanggalAkhir)->endOfDay()
+                ))
+                ->orderBy('nama_alat')
+                ->get();
+
+            $totalStok = (int) $rows->sum('stok_total');
+            $totalTersedia = (int) $rows->sum('stok_tersedia');
+
+            return [
+                'rows' => $rows,
+                'summary' => [
+                    'total_jenis' => $rows->count(),
+                    'total_stok' => $totalStok,
+                    'total_tersedia' => $totalTersedia,
+                    'total_terpakai' => max(0, $totalStok - $totalTersedia),
+                ],
+            ];
+        }
+
+        if ($jenisLaporan === 'peminjaman') {
+            $rows = PeminjamanInternal::with(['user', 'detailPeminjamans.peralatan'])
+                ->when($tanggalMulai !== null, fn ($query) => $query->whereDate('tanggal_pinjam', '>=', $tanggalMulai))
+                ->when($tanggalAkhir !== null, fn ($query) => $query->whereDate('tanggal_pinjam', '<=', $tanggalAkhir))
+                ->orderByDesc('tanggal_pinjam')
+                ->orderByDesc('id')
+                ->get();
+
+            $totalUnit = (int) $rows->sum(fn ($item) => $item->detailPeminjamans->sum('jumlah'));
+
+            return [
+                'rows' => $rows,
+                'summary' => [
+                    'total_transaksi' => $rows->count(),
+                    'total_unit' => $totalUnit,
+                    'sedang_dipinjam' => $rows->where('status', 'dipinjam')->count(),
+                    'dikembalikan' => $rows->where('status', 'dikembalikan')->count(),
+                ],
+            ];
+        }
+
+        // Default: penyewaan publik
+        $rows = Penyewaan::with(['user', 'detailPenyewaans.peralatan'])
+            ->when($tanggalMulai !== null, fn ($query) => $query->whereDate('tanggal_mulai', '>=', $tanggalMulai))
+            ->when($tanggalAkhir !== null, fn ($query) => $query->whereDate('tanggal_mulai', '<=', $tanggalAkhir))
+            ->orderByDesc('tanggal_mulai')
+            ->orderByDesc('id')
+            ->get();
+
+        $statusCounts = $rows->countBy('status')->all();
+
+        return [
+            'rows' => $rows,
+            'summary' => [
+                'total_transaksi' => $rows->count(),
+                'total_nilai' => (float) $rows->sum('total_biaya'),
+                'total_denda' => (float) $rows->sum('denda'),
+                'status_counts' => $statusCounts,
+            ],
+        ];
+    }
+}

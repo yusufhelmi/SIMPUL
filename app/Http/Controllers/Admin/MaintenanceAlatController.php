@@ -58,12 +58,16 @@ class MaintenanceAlatController extends Controller
             $selectedMaintenance = MaintenanceAlat::with('peralatan')->find((int) $editId);
         }
 
-        return view('admin.maintenance.index', compact(
-            'maintenances',
-            'peralatans',
-            'totalSemua',
-            'selectedMaintenance'
-        ));
+        $context = $this->resolveContext();
+
+        return view('admin.maintenance.index', [
+            'maintenances' => $maintenances,
+            'peralatans' => $peralatans,
+            'totalSemua' => $totalSemua,
+            'selectedMaintenance' => $selectedMaintenance,
+            'layout' => $context['layout'],
+            'routePrefix' => $context['routePrefix'],
+        ]);
     }
 
     /**
@@ -125,7 +129,7 @@ class MaintenanceAlatController extends Controller
         });
 
         return redirect()
-            ->route('admin.maintenance.index')
+            ->route($this->resolveContext()['routePrefix'].'.index')
             ->with('success', "Data maintenance {$maintenance->kode_maintenance} berhasil ditambahkan dan stok katalog publik telah dikurangi.");
     }
 
@@ -216,7 +220,7 @@ class MaintenanceAlatController extends Controller
         }
 
         return redirect()
-            ->route('admin.maintenance.index')
+            ->route($this->resolveContext()['routePrefix'].'.index')
             ->with('success', $message);
     }
 
@@ -258,8 +262,28 @@ class MaintenanceAlatController extends Controller
         }
 
         return redirect()
-            ->route('admin.maintenance.index')
+            ->route($this->resolveContext()['routePrefix'].'.index')
             ->with('success', $message);
+    }
+
+    /**
+     * Tentukan layout dan prefix route berdasarkan panel pengakses (Admin vs Super Admin).
+     *
+     * @return array{layout: string, routePrefix: string}
+     */
+    private function resolveContext(): array
+    {
+        if (request()->routeIs('super_admin.*')) {
+            return [
+                'layout' => 'layouts.super_admin',
+                'routePrefix' => 'super_admin.maintenance',
+            ];
+        }
+
+        return [
+            'layout' => 'layouts.admin',
+            'routePrefix' => 'admin.maintenance',
+        ];
     }
 
     /**
