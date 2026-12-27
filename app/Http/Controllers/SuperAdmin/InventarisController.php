@@ -71,40 +71,39 @@ class InventarisController extends Controller
             $this->messages()
         );
 
-        $gambarPath = $request->file('gambar')->store('peralatans', 'public');
+        $file = $request->file('gambar');
+        $gambarData = base64_encode((string) file_get_contents($file->getRealPath()));
+        $gambarMime = $file->getMimeType() ?: 'image/jpeg';
+        $gambarNama = $file->hashName('peralatans');
 
-        try {
-            DB::transaction(function () use ($validated, $gambarPath) {
-                $stokTersedia = (int) $validated['stok_tersedia'];
-                $stokTotalInput = $validated['stok_total'] ?? null;
-                $stokTotal = ($stokTotalInput !== null && $stokTotalInput !== '')
-                    ? max($stokTersedia, (int) $stokTotalInput)
-                    : $stokTersedia;
+        DB::transaction(function () use ($validated, $gambarData, $gambarMime, $gambarNama) {
+            $stokTersedia = (int) $validated['stok_tersedia'];
+            $stokTotalInput = $validated['stok_total'] ?? null;
+            $stokTotal = ($stokTotalInput !== null && $stokTotalInput !== '')
+                ? max($stokTersedia, (int) $stokTotalInput)
+                : $stokTersedia;
 
-                $kodeAlat = trim((string) ($validated['kode_alat'] ?? ''));
-                if ($kodeAlat === '') {
-                    $kodeAlat = $this->generateUniqueKodeAlat();
-                }
+            $kodeAlat = trim((string) ($validated['kode_alat'] ?? ''));
+            if ($kodeAlat === '') {
+                $kodeAlat = $this->generateUniqueKodeAlat();
+            }
 
-                Peralatan::create([
-                    'kategori_id' => (int) $validated['kategori_id'],
-                    'kode_alat' => $kodeAlat,
-                    'nama_alat' => trim($validated['nama_alat']),
-                    'slug' => $this->generateUniqueSlug($validated['nama_alat']),
-                    'deskripsi' => $validated['deskripsi'] ?? null,
-                    'spesifikasi' => $validated['spesifikasi'] ?? null,
-                    'stok_total' => $stokTotal,
-                    'stok_tersedia' => $stokTersedia,
-                    'tarif_harian' => (float) $validated['tarif_harian'],
-                    'kondisi' => $validated['kondisi'],
-                    'gambar' => $gambarPath,
-                ]);
-            });
-        } catch (Throwable $e) {
-            Storage::disk('public')->delete($gambarPath);
-
-            throw $e;
-        }
+            Peralatan::create([
+                'kategori_id' => (int) $validated['kategori_id'],
+                'kode_alat' => $kodeAlat,
+                'nama_alat' => trim($validated['nama_alat']),
+                'slug' => $this->generateUniqueSlug($validated['nama_alat']),
+                'deskripsi' => $validated['deskripsi'] ?? null,
+                'spesifikasi' => $validated['spesifikasi'] ?? null,
+                'stok_total' => $stokTotal,
+                'stok_tersedia' => $stokTersedia,
+                'tarif_harian' => (float) $validated['tarif_harian'],
+                'kondisi' => $validated['kondisi'],
+                'gambar' => $gambarNama,
+                'gambar_data' => $gambarData,
+                'gambar_mime' => $gambarMime,
+            ]);
+        });
 
         return redirect()
             ->route('super_admin.inventaris.index')
@@ -131,66 +130,65 @@ class InventarisController extends Controller
             $this->messages()
         );
 
-        $gambarBaruPath = null;
+        $gambarBaruData = null;
+        $gambarBaruMime = null;
+        $gambarBaruNama = null;
         $gambarLamaPath = null;
 
         if ($request->hasFile('gambar')) {
-            $gambarBaruPath = $request->file('gambar')->store('peralatans', 'public');
+            $file = $request->file('gambar');
+            $gambarBaruData = base64_encode((string) file_get_contents($file->getRealPath()));
+            $gambarBaruMime = $file->getMimeType() ?: 'image/jpeg';
+            $gambarBaruNama = $file->hashName('peralatans');
         }
 
-        try {
-            DB::transaction(function () use ($peralatan, $validated, $gambarBaruPath, &$gambarLamaPath) {
-                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+        DB::transaction(function () use ($peralatan, $validated, $gambarBaruData, $gambarBaruMime, $gambarBaruNama, &$gambarLamaPath) {
+            $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
-                $stokTersediaBaru = (int) $validated['stok_tersedia'];
-                $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
-                $stokTotalLama = (int) $lockedAlat->stok_total;
+            $stokTersediaBaru = (int) $validated['stok_tersedia'];
+            $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
+            $stokTotalLama = (int) $lockedAlat->stok_total;
 
-                $stokTotalInput = $validated['stok_total'] ?? null;
-                if ($stokTotalInput !== null && $stokTotalInput !== '' && (int) $stokTotalInput !== $stokTotalLama) {
-                    $stokTotalBaru = max($stokTersediaBaru, (int) $stokTotalInput);
-                } else {
-                    $deltaStok = $stokTersediaBaru - $stokTersediaLama;
-                    $stokTotalBaru = max($stokTersediaBaru, $stokTotalLama + $deltaStok);
-                }
-
-                $namaAlatBaru = trim($validated['nama_alat']);
-                $slugBaru = $namaAlatBaru === $lockedAlat->nama_alat
-                    ? $lockedAlat->slug
-                    : $this->generateUniqueSlug($namaAlatBaru, $lockedAlat->id);
-
-                $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
-                $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
-
-                $dataUpdate = [
-                    'kategori_id' => (int) $validated['kategori_id'],
-                    'kode_alat' => $kodeAlatBaru,
-                    'nama_alat' => $namaAlatBaru,
-                    'slug' => $slugBaru,
-                    'deskripsi' => $validated['deskripsi'] ?? null,
-                    'spesifikasi' => $validated['spesifikasi'] ?? null,
-                    'stok_total' => $stokTotalBaru,
-                    'stok_tersedia' => $stokTersediaBaru,
-                    'tarif_harian' => (float) $validated['tarif_harian'],
-                    'kondisi' => $validated['kondisi'],
-                ];
-
-                if ($gambarBaruPath !== null) {
-                    $gambarLamaPath = $lockedAlat->gambar;
-                    $dataUpdate['gambar'] = $gambarBaruPath;
-                }
-
-                $lockedAlat->update($dataUpdate);
-            });
-        } catch (Throwable $e) {
-            if ($gambarBaruPath !== null) {
-                Storage::disk('public')->delete($gambarBaruPath);
+            $stokTotalInput = $validated['stok_total'] ?? null;
+            if ($stokTotalInput !== null && $stokTotalInput !== '' && (int) $stokTotalInput !== $stokTotalLama) {
+                $stokTotalBaru = max($stokTersediaBaru, (int) $stokTotalInput);
+            } else {
+                $deltaStok = $stokTersediaBaru - $stokTersediaLama;
+                $stokTotalBaru = max($stokTersediaBaru, $stokTotalLama + $deltaStok);
             }
 
-            throw $e;
-        }
+            $namaAlatBaru = trim($validated['nama_alat']);
+            $slugBaru = $namaAlatBaru === $lockedAlat->nama_alat
+                ? $lockedAlat->slug
+                : $this->generateUniqueSlug($namaAlatBaru, $lockedAlat->id);
 
-        if ($gambarBaruPath !== null && ! empty($gambarLamaPath) && $gambarLamaPath !== $gambarBaruPath) {
+            $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
+            $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
+
+            $dataUpdate = [
+                'kategori_id' => (int) $validated['kategori_id'],
+                'kode_alat' => $kodeAlatBaru,
+                'nama_alat' => $namaAlatBaru,
+                'slug' => $slugBaru,
+                'deskripsi' => $validated['deskripsi'] ?? null,
+                'spesifikasi' => $validated['spesifikasi'] ?? null,
+                'stok_total' => $stokTotalBaru,
+                'stok_tersedia' => $stokTersediaBaru,
+                'tarif_harian' => (float) $validated['tarif_harian'],
+                'kondisi' => $validated['kondisi'],
+            ];
+
+            if ($gambarBaruData !== null) {
+                $gambarLamaPath = $lockedAlat->gambar;
+                $dataUpdate['gambar'] = $gambarBaruNama;
+                $dataUpdate['gambar_data'] = $gambarBaruData;
+                $dataUpdate['gambar_mime'] = $gambarBaruMime;
+            }
+
+            $lockedAlat->update($dataUpdate);
+        });
+
+        if ($gambarBaruData !== null && ! empty($gambarLamaPath) && Storage::disk('public')->exists($gambarLamaPath)) {
             Storage::disk('public')->delete($gambarLamaPath);
         }
 
@@ -265,7 +263,7 @@ class InventarisController extends Controller
                 ->with('error', 'Alat tidak dapat dihapus karena masih dalam transaksi aktif');
         }
 
-        if ($statusHapus === 'force_deleted' && ! empty($gambarPathToDelete)) {
+        if ($statusHapus === 'force_deleted' && ! empty($gambarPathToDelete) && Storage::disk('public')->exists($gambarPathToDelete)) {
             Storage::disk('public')->delete($gambarPathToDelete);
         }
 

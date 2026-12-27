@@ -145,7 +145,11 @@
                             <td>
                                 <div class="d-flex align-items-center gap-3">
                                     <div class="simpul-inv-thumb">
-                                        <img src="{{ $alat->gambar_url }}" alt="{{ $alat->nama_alat }}">
+                                        <img
+                                            src="{{ $alat->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
+                                            alt="{{ $alat->nama_alat }}"
+                                            onerror="this.onerror=null;this.src='{{ asset('images/placeholder-peralatan.svg') }}';"
+                                        >
                                     </div>
                                     <div class="min-w-0">
                                         <div class="fw-bold" style="color: var(--simpul-text);">{{ $alat->nama_alat }}</div>

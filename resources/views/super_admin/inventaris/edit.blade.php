@@ -198,9 +198,10 @@
                     <label for="gambar" class="simpul-form-label">Foto Alat</label>
                     <div class="simpul-preview-box mb-3" id="gambarPreviewBox">
                         <img
-                            src="{{ $peralatan->gambar_url }}"
+                            src="{{ $peralatan->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                             alt="Pratinjau gambar {{ $peralatan->nama_alat }}"
                             id="gambarPreview"
+                            onerror="this.onerror=null;this.src='{{ asset('images/placeholder-peralatan.svg') }}';"
                         >
                     </div>
                     <input

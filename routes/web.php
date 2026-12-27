@@ -12,10 +12,39 @@ use App\Http\Controllers\Public\RiwayatController;
 use App\Http\Controllers\SuperAdmin\InventarisController;
 use App\Http\Controllers\SuperAdmin\RekapitulasiController;
 use App\Http\Controllers\SuperAdmin\VerifikasiTransaksiController;
+use App\Models\Peralatan;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 
 Route::get('/', [KatalogController::class, 'landing'])->name('home');
 Route::get('/katalog/{slug}', [KatalogController::class, 'landingShow'])->name('katalog.guest.show');
+
+Route::get('/gambar-alat/{id}', function ($id) {
+    $peralatan = Peralatan::withTrashed()->find($id);
+
+    if (! $peralatan) {
+        abort(404);
+    }
+
+    if (! empty($peralatan->gambar_data)) {
+        $binary = base64_decode($peralatan->gambar_data, true);
+
+        if ($binary !== false) {
+            return response($binary, 200, [
+                'Content-Type' => $peralatan->gambar_mime ?: 'image/jpeg',
+                'Cache-Control' => 'public, max-age=604800',
+            ]);
+        }
+    }
+
+    if (! empty($peralatan->gambar) && Storage::disk('public')->exists($peralatan->gambar)) {
+        return Storage::disk('public')->response($peralatan->gambar, null, [
+            'Cache-Control' => 'public, max-age=604800',
+        ]);
+    }
+
+    abort(404);
+})->name('gambar.alat');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
@@ -123,42 +152,4 @@ Route::middleware('auth')->group(function () {
             Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
             Route::get('/peminjaman/{peminjamanInternal}', [PeminjamanInternalController::class, 'show'])->name('peminjaman.show');
         });
-});
-
-
-Route::get('/fix-storage-sementara', function () {
-    $link = public_path('storage');
-    $target = storage_path('app/public');
-
-    if (is_link($link) && !file_exists($link)) {
-        unlink($link);
-    }
-
-    $hasilLink = 'Tautan sudah ada';
-    if (!file_exists($link) && !is_link($link)) {
-        \Illuminate\Support\Facades\Artisan::call('storage:link');
-        $hasilLink = trim(\Illuminate\Support\Facades\Artisan::output()) ?: 'storage:link selesai dijalankan';
-    }
-
-    $isiPerFolder = [];
-    if (is_dir($target)) {
-        foreach (array_diff(scandir($target), ['.', '..', '.gitignore']) as $item) {
-            $path = $target . '/' . $item;
-            if (is_dir($path)) {
-                $isiPerFolder[$item] = array_values(array_diff(scandir($path), ['.', '..']));
-            } else {
-                $isiPerFolder['(file)'][] = $item;
-            }
-        }
-    }
-
-    return response()->json([
-        'app_url' => config('app.url'),
-        'hasil_storage_link' => $hasilLink,
-        'public_storage_ada' => file_exists($link),
-        'public_storage_is_symlink' => is_link($link),
-        'target_symlink' => is_link($link) ? readlink($link) : 'BUKAN SYMLINK',
-        'storage_writable' => is_writable($target),
-        'isi_storage_public' => $isiPerFolder,
-    ], 200, [], JSON_PRETTY_PRINT);
 });

@@ -95,7 +95,7 @@
                     <article class="simpul-equipment-card">
                         <a href="{{ route('admin.katalog.show', $item) }}" class="simpul-equipment-thumb d-block">
                             <img
-                                src="{{ $item->gambar_url }}"
+                                src="{{ $item->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                                 alt="{{ $item->nama_alat }}"
                                 loading="lazy"
                                 decoding="async"

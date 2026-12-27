@@ -74,7 +74,7 @@
                                     style="width: 68px; height: 58px; background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-border) !important;"
                                 >
                                     <img
-                                        src="{{ $alat->gambar_url }}"
+                                        src="{{ $alat->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                                         alt="{{ $alat->nama_alat }}"
                                         class="w-100 h-100"
                                         style="object-fit: cover;"

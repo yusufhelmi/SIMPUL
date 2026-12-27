@@ -30,6 +30,17 @@ class Peralatan extends Model
         'tarif_harian',
         'kondisi',
         'gambar',
+        'gambar_data',
+        'gambar_mime',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'gambar_data',
     ];
 
     /**
@@ -55,19 +66,23 @@ class Peralatan extends Model
     }
 
     /**
-     * Get the image URL or default placeholder URL when missing.
+     * Get the image URL served via Laravel route, or null when no image exists.
      */
-    public function getGambarUrlAttribute(): string
+    public function getGambarUrlAttribute(): ?string
     {
-        if (
-            ! empty($this->gambar)
-            && Storage::disk('public')->exists($this->gambar)
-            && file_exists(public_path('storage/'.$this->gambar))
-        ) {
-            return asset('storage/'.$this->gambar);
+        $hasDatabaseImage = ! empty($this->gambar_data);
+        $hasStorageFile = ! $hasDatabaseImage
+            && ! empty($this->gambar)
+            && Storage::disk('public')->exists($this->gambar);
+
+        if ($hasDatabaseImage || $hasStorageFile) {
+            return route('gambar.alat', [
+                'id' => $this->id,
+                'v' => optional($this->updated_at)->timestamp,
+            ]);
         }
 
-        return asset('images/placeholder-peralatan.svg');
+        return null;
     }
 
     /**

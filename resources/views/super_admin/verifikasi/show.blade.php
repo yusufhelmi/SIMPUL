@@ -194,6 +194,7 @@
                                                 <img
                                                     src="{{ $alat?->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                                                     alt="{{ $alat?->nama_alat ?? 'Peralatan' }}"
+                                                    onerror="this.onerror=null;this.src='{{ asset('images/placeholder-peralatan.svg') }}';"
                                                 >
                                             </div>
                                             <div class="min-w-0">

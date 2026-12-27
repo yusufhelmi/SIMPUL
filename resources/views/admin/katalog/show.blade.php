@@ -35,7 +35,7 @@
             <div class="col-12 col-lg-5">
                 <div class="simpul-detail-image-box">
                     <img
-                        src="{{ $peralatan->gambar_url }}"
+                        src="{{ $peralatan->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                         alt="{{ $peralatan->nama_alat }}"
                         decoding="async"
                         onerror="this.onerror=null;this.src='{{ asset('images/placeholder-peralatan.svg') }}';"
