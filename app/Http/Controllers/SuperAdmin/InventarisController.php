@@ -218,7 +218,9 @@ class InventarisController extends Controller
                     })
                     ->exists();
 
+                // Cek peminjaman internal aktif per baris barang (bukan level transaksi induk)
                 $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
+                    ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
                     ->whereHas('peminjamanInternal', function ($query) {
                         $query->where('status', 'dipinjam');
                     })

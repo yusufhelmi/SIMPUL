@@ -145,7 +145,19 @@
                                     @if ($item->status === 'dikembalikan')
                                         <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Dikembalikan</span>
                                     @else
-                                        <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Dipinjam</span>
+                                        @php
+                                            $totalBaris = $details->count();
+                                            $barisSelesai = $details->filter(fn ($d) => (int) $d->jumlah_dikembalikan >= (int) $d->jumlah)->count();
+                                            $adaProgresKembali = (int) $details->sum('jumlah_dikembalikan') > 0;
+                                        @endphp
+                                        <div class="d-inline-flex flex-wrap align-items-center gap-1">
+                                            <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Dipinjam</span>
+                                            @if ($adaProgresKembali)
+                                                <span class="simpul-admin-badge simpul-admin-badge--muted">
+                                                    Sebagian ({{ $barisSelesai }}/{{ $totalBaris }})
+                                                </span>
+                                            @endif
+                                        </div>
                                     @endif
                                 </td>
                                 <td class="text-end">

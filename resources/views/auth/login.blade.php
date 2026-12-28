@@ -49,7 +49,9 @@
         @endif
 
         @php
-            $activeRole = old('login_role', 'public');
+            $allowedRoles = ['public', 'admin', 'super_admin'];
+            $requestedRole = old('login_role', 'public');
+            $activeRole = in_array($requestedRole, $allowedRoles, true) ? $requestedRole : 'public';
         @endphp
 
         <div class="simpul-role-tabs" role="tablist" aria-label="Pilih tipe akun">

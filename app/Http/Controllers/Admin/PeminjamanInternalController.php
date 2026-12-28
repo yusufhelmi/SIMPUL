@@ -388,6 +388,7 @@ class PeminjamanInternalController extends Controller
 
             $detail->update([
                 'jumlah_dikembalikan' => $detail->jumlah_dikembalikan + $qtyKembali,
+                'tanggal_kembali' => $tglKembali->toDateString(),
                 'kondisi_kembali' => $kondisi,
                 'catatan_kondisi' => $catatanGabungan,
             ]);
@@ -443,6 +444,257 @@ class PeminjamanInternalController extends Controller
 
         return redirect()
             ->route($this->resolveContext()['routePrefix'].'.index')
+            ->with('success', $message);
+    }
+
+    /**
+     * Proses pengembalian checklist 1 transaksi secara atomik (Opsi B).
+     */
+    public function kembalikanBatch(Request $request, PeminjamanInternal $peminjamanInternal): RedirectResponse
+    {
+        $rawItems = $request->input('items', []);
+        $selectedItems = [];
+
+        if (is_array($rawItems)) {
+            foreach ($rawItems as $detailId => $row) {
+                if (is_array($row) && ! empty($row['selected'])) {
+                    $selectedItems[(int) $detailId] = $row;
+                }
+            }
+        }
+
+        if (empty($selectedItems)) {
+            return back()
+                ->withInput()
+                ->withErrors(['items' => 'Pilih minimal satu alat yang akan dikembalikan.']);
+        }
+
+        $validated = $request->validate([
+            'tanggal_kembali_aktual' => ['required', 'date'],
+            'catatan_umum' => ['nullable', 'string', 'max:500'],
+            'items' => ['required', 'array'],
+        ], [
+            'tanggal_kembali_aktual.required' => 'Tanggal kembali wajib diisi.',
+            'tanggal_kembali_aktual.date' => 'Format tanggal kembali tidak valid.',
+            'catatan_umum.max' => 'Catatan umum maksimal 500 karakter.',
+            'items.required' => 'Pilih minimal satu alat yang akan dikembalikan.',
+        ]);
+
+        // Validasi per baris item yang tercentang saja
+        $itemErrors = [];
+        $parsedItems = [];
+
+        foreach ($selectedItems as $detailId => $row) {
+            if ($detailId <= 0) {
+                $itemErrors['items'] = 'Data alat yang dipilih tidak valid.';
+
+                continue;
+            }
+
+            $qtyRaw = $row['jumlah_dikembalikan'] ?? null;
+            $kondisi = (string) ($row['kondisi_kembali'] ?? '');
+            $catatanItem = trim((string) ($row['catatan_kondisi'] ?? ''));
+
+            if ($qtyRaw === null || $qtyRaw === '' || ! is_numeric($qtyRaw) || (int) $qtyRaw != $qtyRaw || (int) $qtyRaw < 1) {
+                $itemErrors["items.{$detailId}.jumlah_dikembalikan"] = 'Jumlah dikembalikan harus berupa bilangan bulat minimal 1 unit.';
+            }
+
+            if (! in_array($kondisi, ['baik', 'rusak'], true)) {
+                $itemErrors["items.{$detailId}.kondisi_kembali"] = 'Kondisi kembali tidak valid.';
+            }
+
+            if (mb_strlen($catatanItem) > 500) {
+                $itemErrors["items.{$detailId}.catatan_kondisi"] = 'Catatan item maksimal 500 karakter.';
+            }
+
+            $parsedItems[$detailId] = [
+                'jumlah_dikembalikan' => (int) $qtyRaw,
+                'kondisi_kembali' => $kondisi,
+                'catatan_kondisi' => $catatanItem,
+            ];
+        }
+
+        if (! empty($itemErrors)) {
+            throw ValidationException::withMessages($itemErrors);
+        }
+
+        $catatanUmum = trim((string) ($validated['catatan_umum'] ?? ''));
+
+        $result = DB::transaction(function () use ($peminjamanInternal, $validated, $parsedItems, $catatanUmum) {
+            $peminjaman = PeminjamanInternal::whereKey($peminjamanInternal->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($peminjaman->status !== 'dipinjam') {
+                throw ValidationException::withMessages([
+                    'items' => 'Transaksi ini sudah dikembalikan penuh dan tidak dapat diproses lagi.',
+                ]);
+            }
+
+            $tglKembali = Carbon::parse($validated['tanggal_kembali_aktual'])->startOfDay();
+            $tglPinjam = Carbon::parse($peminjaman->tanggal_pinjam)->startOfDay();
+
+            if ($tglKembali->lt($tglPinjam)) {
+                throw ValidationException::withMessages([
+                    'tanggal_kembali_aktual' => 'Tanggal kembali tidak boleh lebih awal dari tanggal pinjam ('.$tglPinjam->format('d-m-Y').').',
+                ]);
+            }
+
+            // Urutkan ID baris detail sebelum lockForUpdate agar bebas deadlock
+            $sortedDetailIds = array_keys($parsedItems);
+            sort($sortedDetailIds);
+
+            $details = DetailPeminjaman::whereIn('id', $sortedDetailIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $errors = [];
+            $peralatanIds = [];
+
+            foreach ($sortedDetailIds as $detailId) {
+                $detail = $details->get($detailId);
+
+                if (! $detail || (int) $detail->peminjaman_internal_id !== (int) $peminjaman->id) {
+                    $errors['items'] = 'Terdapat item alat yang bukan bagian dari transaksi ini.';
+
+                    continue;
+                }
+
+                $sisa = (int) $detail->jumlah - (int) $detail->jumlah_dikembalikan;
+                $qtyKembali = $parsedItems[$detailId]['jumlah_dikembalikan'];
+
+                if ($sisa <= 0) {
+                    $errors["items.{$detailId}.jumlah_dikembalikan"] = 'Baris alat ini sudah dikembalikan penuh sebelumnya.';
+
+                    continue;
+                }
+
+                if ($qtyKembali > $sisa) {
+                    $errors["items.{$detailId}.jumlah_dikembalikan"] = "Jumlah dikembalikan melebihi sisa unit yang belum kembali ({$sisa} unit).";
+
+                    continue;
+                }
+
+                $peralatanIds[] = (int) $detail->peralatan_id;
+            }
+
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            // Urutkan ID peralatan sebelum lockForUpdate agar bebas deadlock
+            $peralatanIds = array_values(array_unique($peralatanIds));
+            sort($peralatanIds);
+
+            $peralatans = Peralatan::withTrashed()
+                ->whereIn('id', $peralatanIds)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            // Validasi catatan kerusakan wajib jika kondisi rusak (sesuai konvensi asli storeReturn)
+            foreach ($sortedDetailIds as $detailId) {
+                $detail = $details->get($detailId);
+                $alat = $peralatans->get($detail->peralatan_id);
+                $row = $parsedItems[$detailId];
+
+                if ($row['kondisi_kembali'] === 'rusak' && $row['catatan_kondisi'] === '' && $catatanUmum === '') {
+                    $namaAlat = $alat?->nama_alat ?? "ID #{$detail->peralatan_id}";
+                    $errors["items.{$detailId}.catatan_kondisi"] = "Catatan kerusakan wajib diisi untuk {$namaAlat} apabila kondisi barang Rusak.";
+                }
+            }
+
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            $totalUnitDiproses = 0;
+            $kodeMaintenances = [];
+
+            foreach ($sortedDetailIds as $detailId) {
+                $detail = $details->get($detailId);
+                $alat = $peralatans->get($detail->peralatan_id);
+                $row = $parsedItems[$detailId];
+
+                $qtyKembali = $row['jumlah_dikembalikan'];
+                $kondisi = $row['kondisi_kembali'];
+                $catatanGabungInput = $row['catatan_kondisi'] !== ''
+                    ? ($catatanUmum !== '' ? $row['catatan_kondisi'].' | '.$catatanUmum : $row['catatan_kondisi'])
+                    : $catatanUmum;
+
+                $labelKondisi = $kondisi === 'rusak' ? 'Rusak' : 'Baik';
+                $entryCatatan = "[{$tglKembali->format('d-m-Y')} | {$qtyKembali} unit | {$labelKondisi}]"
+                    .($catatanGabungInput !== '' ? " {$catatanGabungInput}" : '');
+
+                $catatanAkhir = trim(($detail->catatan_kondisi ? $detail->catatan_kondisi."\n" : '').$entryCatatan);
+
+                $detail->update([
+                    'jumlah_dikembalikan' => (int) $detail->jumlah_dikembalikan + $qtyKembali,
+                    'tanggal_kembali' => $tglKembali->toDateString(),
+                    'kondisi_kembali' => $kondisi,
+                    'catatan_kondisi' => $catatanAkhir,
+                ]);
+
+                if ($kondisi === 'baik') {
+                    if ($alat) {
+                        $alat->increment('stok_tersedia', $qtyKembali);
+                    }
+                } else {
+                    $kodeMaintenance = $this->generateKodeMaintenance();
+                    $kodeMaintenances[] = $kodeMaintenance;
+
+                    MaintenanceAlat::create([
+                        'kode_maintenance' => $kodeMaintenance,
+                        'peralatan_id' => $detail->peralatan_id,
+                        'user_id' => Auth::id(),
+                        'peminjaman_internal_id' => $peminjaman->id,
+                        'jumlah' => $qtyKembali,
+                        'tanggal_mulai' => $tglKembali->toDateString(),
+                        'tanggal_selesai' => null,
+                        'deskripsi_kerusakan' => $catatanGabungInput,
+                        'biaya_perawatan' => 0,
+                        'status_kondisi' => 'rusak',
+                    ]);
+                }
+
+                $totalUnitDiproses += $qtyKembali;
+            }
+
+            // Cek ulang apakah seluruh baris pada transaksi sudah kembali penuh
+            $masihAdaSisa = DetailPeminjaman::where('peminjaman_internal_id', $peminjaman->id)
+                ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
+                ->exists();
+
+            if (! $masihAdaSisa) {
+                $peminjaman->update([
+                    'status' => 'dikembalikan',
+                    'tanggal_kembali' => $tglKembali->toDateString(),
+                ]);
+            }
+
+            return [
+                'jumlah_baris' => count($sortedDetailIds),
+                'total_unit' => $totalUnitDiproses,
+                'kode_maintenances' => $kodeMaintenances,
+                'selesai_penuh' => ! $masihAdaSisa,
+            ];
+        });
+
+        $message = "Pengembalian {$result['jumlah_baris']} jenis barang ({$result['total_unit']} unit) berhasil disimpan.";
+        if ($result['selesai_penuh']) {
+            $message .= ' Seluruh barang telah kembali sehingga status transaksi menjadi Dikembalikan.';
+        } else {
+            $message .= ' Status transaksi tetap Dipinjam (Sebagian).';
+        }
+        if (! empty($result['kode_maintenances'])) {
+            $message .= ' Barang rusak diteruskan ke Maintenance: '.implode(', ', $result['kode_maintenances']).'.';
+        }
+
+        return redirect()
+            ->route($this->resolveContext()['routePrefix'].'.show', $peminjamanInternal)
             ->with('success', $message);
     }
 

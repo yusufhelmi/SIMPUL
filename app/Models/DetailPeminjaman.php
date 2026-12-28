@@ -27,6 +27,7 @@ class DetailPeminjaman extends Model
         'peralatan_id',
         'jumlah',
         'jumlah_dikembalikan',
+        'tanggal_kembali',
         'kondisi_kembali',
         'catatan_kondisi',
     ];
@@ -41,6 +42,7 @@ class DetailPeminjaman extends Model
         return [
             'jumlah' => 'integer',
             'jumlah_dikembalikan' => 'integer',
+            'tanggal_kembali' => 'date',
         ];
     }
 

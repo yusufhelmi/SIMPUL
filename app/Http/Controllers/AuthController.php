@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
@@ -85,12 +86,16 @@ class AuthController extends Controller
         $request->validate([
             'login' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'login_role' => ['required', 'string', Rule::in(['public', 'admin', 'super_admin'])],
         ], [
             'login.required' => 'Username atau email wajib diisi.',
             'password.required' => 'Kata sandi wajib diisi.',
+            'login_role.required' => 'Pilihan menu login wajib ditentukan.',
+            'login_role.in' => 'Pilihan menu login tidak valid.',
         ]);
 
-        $loginInput = trim($request->input('login'));
+        $loginInput = trim((string) $request->input('login'));
+        $loginRole = (string) $request->input('login_role');
         $throttleKey = $this->throttleKey($loginInput, $request->ip());
 
         if (RateLimiter::tooManyAttempts($throttleKey, 3)) {
@@ -104,13 +109,9 @@ class AuthController extends Controller
         }
 
         $fieldType = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
+        $user = User::where($fieldType, $loginInput)->first();
 
-        $credentials = [
-            $fieldType => $loginInput,
-            'password' => $request->input('password'),
-        ];
-
-        if (! Auth::attempt($credentials)) {
+        if (! $user || empty($user->password) || ! Hash::check((string) $request->input('password'), $user->password)) {
             RateLimiter::hit($throttleKey, 300);
 
             return back()
@@ -120,10 +121,19 @@ class AuthController extends Controller
                 ]);
         }
 
+        if ($user->role !== $loginRole) {
+            return back()
+                ->withInput($request->only('login', 'login_role'))
+                ->withErrors([
+                    'login_role' => 'Akun ini tidak memiliki akses pada menu login ini. Silakan masuk melalui pilihan login yang sesuai.',
+                ]);
+        }
+
         RateLimiter::clear($throttleKey);
+        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
-        return $this->redirectByRole(Auth::user());
+        return $this->redirectByRole($user);
     }
 
     /**

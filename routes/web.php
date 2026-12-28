@@ -98,6 +98,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return.form');
             Route::get('/peminjaman/return', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return');
             Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
+            Route::post('/peminjaman/{peminjamanInternal}/kembalikan', [PeminjamanInternalController::class, 'kembalikanBatch'])->name('peminjaman.return.batch');
             Route::get('/peminjaman/{peminjamanInternal}', [PeminjamanInternalController::class, 'show'])->name('peminjaman.show');
 
             Route::get('/katalog', [KatalogAdminController::class, 'index'])->name('katalog.index');
@@ -150,6 +151,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return.form');
             Route::get('/peminjaman/return', [PeminjamanInternalController::class, 'returnForm'])->name('peminjaman.return');
             Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
+            Route::post('/peminjaman/{peminjamanInternal}/kembalikan', [PeminjamanInternalController::class, 'kembalikanBatch'])->name('peminjaman.return.batch');
             Route::get('/peminjaman/{peminjamanInternal}', [PeminjamanInternalController::class, 'show'])->name('peminjaman.show');
         });
 });
