@@ -120,7 +120,11 @@
     <table class="meta-table">
         <tr>
             <td class="meta-label">Jenis Laporan</td>
-            <td>: <strong>{{ $jenisLabel }}</strong></td>
+            <td>: <strong>{{ $jenisLabel }}</strong>
+                @if ($jenisLaporan === 'inventaris' && isset($peruntukan) && $peruntukan !== 'semua')
+                    ({{ ucfirst($peruntukan) }})
+                @endif
+            </td>
         </tr>
         <tr>
             <td class="meta-label">Periode Tanggal</td>
@@ -170,7 +174,8 @@
                     <th class="text-center" style="width: 28px;">No</th>
                     <th>Kode</th>
                     <th>Nama Alat</th>
-                    <th>Kategori</th>
+                    <th>Peruntukan</th>
+                    <th>Kategori / Paket</th>
                     <th>Kondisi</th>
                     <th class="text-right">Tarif / Hari</th>
                     <th class="text-center">Stok Total</th>
@@ -179,19 +184,32 @@
             </thead>
             <tbody>
                 @forelse ($rows as $index => $alat)
+                    @php
+                        $satuanLabel = $alat->satuan ?: 'unit';
+                        $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
+                    @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
                         <td>{{ $alat->kode_alat }}</td>
                         <td>{{ $alat->nama_alat }}</td>
+                        <td>{{ $isInternal ? 'Internal' : 'Publik' }}</td>
                         <td>{{ $alat->kategori?->nama_kategori ?? '-' }}</td>
                         <td>{{ ucfirst(str_replace('_', ' ', (string) $alat->kondisi)) }}</td>
-                        <td class="text-right">Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}</td>
-                        <td class="text-center">{{ $alat->stok_total }}</td>
-                        <td class="text-center">{{ $alat->stok_tersedia }}</td>
+                        <td class="text-right">
+                            @if ($isInternal)
+                                -
+                            @elseif ($alat->tarif_harian === null || (float) $alat->tarif_harian <= 0)
+                                Belum ditentukan
+                            @else
+                                Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}
+                            @endif
+                        </td>
+                        <td class="text-center">{{ $alat->stok_total }} {{ $satuanLabel }}</td>
+                        <td class="text-center">{{ $alat->stok_tersedia }} {{ $satuanLabel }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="text-center">Data rekapitulasi tidak ditemukan</td>
+                        <td colspan="9" class="text-center">Data rekapitulasi tidak ditemukan</td>
                     </tr>
                 @endforelse
             </tbody>

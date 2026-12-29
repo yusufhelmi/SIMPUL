@@ -27,6 +27,12 @@
 @endpush
 
 @section('content')
+    @php
+        $selectedPeruntukan = old('peruntukan', $peralatan->peruntukan ?: 'publik');
+        $selectedKategoriId = (string) old('kategori_id', $peralatan->kategori_id);
+        $hargaOld = old('tarif_harian', $peralatan->tarif_harian !== null ? (int) $peralatan->tarif_harian : '');
+    @endphp
+
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb simpul-breadcrumb mb-0">
             <li class="breadcrumb-item"><a href="{{ route('super_admin.inventaris.index') }}">Master Inventaris</a></li>
@@ -79,18 +85,35 @@
                         </div>
 
                         <div class="col-12 col-md-6">
-                            <label for="kategori_id" class="simpul-form-label">Kategori <span class="text-danger">*</span></label>
+                            <label for="peruntukan" class="simpul-form-label">Peruntukan <span class="text-danger">*</span></label>
+                            <select
+                                id="peruntukan"
+                                name="peruntukan"
+                                class="form-select simpul-form-control @error('peruntukan') is-invalid @enderror"
+                                required
+                            >
+                                <option value="publik" @selected($selectedPeruntukan === 'publik')>Sewa Publik</option>
+                                <option value="internal" @selected($selectedPeruntukan === 'internal')>Peminjaman Internal</option>
+                            </select>
+                            @error('peruntukan')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="kategori_id" class="simpul-form-label">Kategori / Paket <span class="text-danger">*</span></label>
                             <select
                                 id="kategori_id"
                                 name="kategori_id"
                                 class="form-select simpul-form-control @error('kategori_id') is-invalid @enderror"
                                 required
                             >
-                                <option value="">-- Pilih Kategori --</option>
+                                <option value="">-- Pilih Kategori / Paket --</option>
                                 @foreach ($kategoris as $kategori)
                                     <option
                                         value="{{ $kategori->id }}"
-                                        @selected((string) old('kategori_id', $peralatan->kategori_id) === (string) $kategori->id)
+                                        data-peruntukan="{{ $kategori->peruntukan }}"
+                                        @selected($selectedKategoriId === (string) $kategori->id)
                                     >
                                         {{ $kategori->nama_kategori }}
                                     </option>
@@ -118,18 +141,36 @@
                             @enderror
                         </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="tarif_harian" class="simpul-form-label">Harga Sewa (Rp / Hari) <span class="text-danger">*</span></label>
+                        <div class="col-12 col-md-6">
+                            <label for="satuan" class="simpul-form-label">Satuan</label>
+                            <input
+                                type="text"
+                                id="satuan"
+                                name="satuan"
+                                value="{{ old('satuan', $peralatan->satuan ?: 'unit') }}"
+                                class="form-control simpul-form-control @error('satuan') is-invalid @enderror"
+                                placeholder="unit, buah, pcs, paket"
+                            >
+                            @error('satuan')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4" id="hargaSewaGroup">
+                            <label for="tarif_harian" class="simpul-form-label">Harga Sewa (Rp / Hari)</label>
                             <input
                                 type="number"
                                 id="tarif_harian"
                                 name="tarif_harian"
-                                value="{{ old('tarif_harian', (int) $peralatan->tarif_harian) }}"
+                                value="{{ $hargaOld }}"
                                 min="0"
                                 step="1000"
                                 class="form-control simpul-form-control @error('tarif_harian') is-invalid @enderror"
-                                required
+                                placeholder="Kosongkan jika belum ditentukan"
                             >
+                            <div class="form-text small" style="color: var(--simpul-text-muted);">
+                                Opsional. Kosongkan jika tarif belum ditentukan.
+                            </div>
                             @error('tarif_harian')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
@@ -239,23 +280,63 @@
         document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('gambar');
             const preview = document.getElementById('gambarPreview');
-            if (!input || !preview) return;
+            if (input && preview) {
+                const defaultSrc = preview.getAttribute('src');
+                input.addEventListener('change', function () {
+                    const file = input.files && input.files[0];
+                    if (!file) {
+                        preview.setAttribute('src', defaultSrc);
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        preview.setAttribute('src', e.target.result);
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
 
-            const defaultSrc = preview.getAttribute('src');
+            // Sinkronisasi kategori/paket & harga sewa; pertahankan kategori lama saat form Edit dibuka
+            const peruntukanSelect = document.getElementById('peruntukan');
+            const kategoriSelect = document.getElementById('kategori_id');
+            const hargaGroup = document.getElementById('hargaSewaGroup');
+            const hargaInput = document.getElementById('tarif_harian');
+            const originalKategoriId = @json($selectedKategoriId);
 
-            input.addEventListener('change', function () {
-                const file = input.files && input.files[0];
-                if (!file) {
-                    preview.setAttribute('src', defaultSrc);
-                    return;
+            const syncPeruntukan = (isInitial) => {
+                if (!peruntukanSelect || !kategoriSelect) return;
+                const mode = peruntukanSelect.value;
+
+                if (hargaGroup) {
+                    const isInternal = mode === 'internal';
+                    hargaGroup.classList.toggle('d-none', isInternal);
+                    if (hargaInput && isInternal) {
+                        hargaInput.value = '';
+                    }
                 }
 
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    preview.setAttribute('src', e.target.result);
-                };
-                reader.readAsDataURL(file);
-            });
+                const options = Array.from(kategoriSelect.querySelectorAll('option[data-peruntukan]'));
+                let selectedVisible = false;
+
+                options.forEach((opt) => {
+                    const isOriginal = isInitial && opt.value === originalKategoriId;
+                    const match = opt.dataset.peruntukan === mode || isOriginal;
+                    opt.hidden = !match;
+                    opt.disabled = !match;
+                    if (opt.selected && match) {
+                        selectedVisible = true;
+                    }
+                });
+
+                if (kategoriSelect.value !== '' && !selectedVisible) {
+                    kategoriSelect.value = '';
+                }
+            };
+
+            if (peruntukanSelect) {
+                peruntukanSelect.addEventListener('change', () => syncPeruntukan(false));
+                syncPeruntukan(true);
+            }
         });
     </script>
 @endpush

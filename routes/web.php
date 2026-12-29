@@ -124,6 +124,9 @@ Route::middleware('auth')->group(function () {
             })->name('dashboard');
 
             Route::get('/inventaris', [InventarisController::class, 'index'])->name('inventaris.index');
+            Route::post('/inventaris/kategori', [InventarisController::class, 'storeKategori'])->name('inventaris.kategori.store');
+            Route::put('/inventaris/kategori/{kategori}', [InventarisController::class, 'updateKategori'])->name('inventaris.kategori.update');
+            Route::delete('/inventaris/kategori/{kategori}', [InventarisController::class, 'destroyKategori'])->name('inventaris.kategori.destroy');
             Route::get('/inventaris/create', [InventarisController::class, 'create'])->name('inventaris.create');
             Route::post('/inventaris', [InventarisController::class, 'store'])->name('inventaris.store');
             Route::get('/inventaris/{peralatan}/edit', [InventarisController::class, 'edit'])->name('inventaris.edit');

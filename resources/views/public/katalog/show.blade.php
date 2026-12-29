@@ -11,6 +11,9 @@
         $kategoriUrl = $kategori ? $katalogUrl . '?kategori=' . $kategori->slug : $katalogUrl;
         $addCartUrl = Route::has('public.keranjang.store') ? route('public.keranjang.store') : '#';
         $isAvailable = $peralatan->stok_tersedia > 0;
+        $hasTarif = $peralatan->tarif_harian !== null && (float) $peralatan->tarif_harian > 0;
+        $canRent = $isAvailable && $hasTarif;
+        $satuanLabel = $peralatan->satuan ?: 'unit';
 
         $kondisiLabel = match ($peralatan->kondisi) {
             'perlu_perawatan' => 'Perlu Perawatan',
@@ -83,7 +86,7 @@
                         </span>
                         @if ($isAvailable)
                             <span class="simpul-stock-badge simpul-stock-badge--available">
-                                <i class="bi bi-box-seam me-1"></i>Tersedia: {{ $peralatan->stok_tersedia }} unit
+                                <i class="bi bi-box-seam me-1"></i>Tersedia: {{ $peralatan->stok_tersedia }} {{ $satuanLabel }}
                             </span>
                         @else
                             <span class="simpul-stock-badge simpul-stock-badge--empty">
@@ -105,12 +108,23 @@
                 <div class="simpul-detail-inner-box d-flex justify-content-between align-items-center mb-3">
                     <span class="small fw-medium" style="color: var(--simpul-text-muted);">Tarif Sewa Satuan</span>
                     <div>
-                        <span class="fs-5 fw-bold" style="color: var(--simpul-primary);">
-                            Rp {{ number_format($peralatan->tarif_harian, 0, ',', '.') }}
-                        </span>
-                        <span class="small" style="color: var(--simpul-text-muted);">/ unit / hari</span>
+                        @if ($hasTarif)
+                            <span class="fs-5 fw-bold" style="color: var(--simpul-primary);">
+                                Rp {{ number_format((float) $peralatan->tarif_harian, 0, ',', '.') }}
+                            </span>
+                            <span class="small" style="color: var(--simpul-text-muted);">/ {{ $satuanLabel }} / hari</span>
+                        @else
+                            <span class="simpul-admin-badge simpul-admin-badge--muted">Tarif Belum Ditentukan</span>
+                        @endif
                     </div>
                 </div>
+
+                @if (! $hasTarif)
+                    <div class="alert alert-warning simpul-alert mb-3" role="alert">
+                        <i class="bi bi-info-circle-fill me-1"></i>
+                        Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.
+                    </div>
+                @endif
 
                 {{-- Daftar Spesifikasi Teknis --}}
                 <div class="simpul-detail-inner-box mb-3">
@@ -129,7 +143,7 @@
                         </p>
                     @endif
                     <div class="small mt-2 pt-2 border-top" style="border-color: var(--simpul-callout-border) !important; color: var(--simpul-text-muted);">
-                        Total inventaris sanggar: <strong>{{ $peralatan->stok_total }} unit</strong> &middot; Tersedia: <strong>{{ $peralatan->stok_tersedia }} unit</strong>
+                        Total inventaris sanggar: <strong>{{ $peralatan->stok_total }} {{ $satuanLabel }}</strong> &middot; Tersedia: <strong>{{ $peralatan->stok_tersedia }} {{ $satuanLabel }}</strong>
                     </div>
                 </div>
 
@@ -145,8 +159,10 @@
                                     Jumlah Item Disewa
                                 </label>
                                 <span class="text-muted" style="font-size: 0.74rem;">
-                                    @if ($isAvailable)
-                                        Maksimal {{ $peralatan->stok_tersedia }} unit sesuai stok tersedia
+                                    @if (! $hasTarif)
+                                        Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.
+                                    @elseif ($isAvailable)
+                                        Maksimal {{ $peralatan->stok_tersedia }} {{ $satuanLabel }} sesuai stok tersedia
                                     @else
                                         Stok peralatan sedang tidak tersedia
                                     @endif
@@ -159,7 +175,7 @@
                                     class="simpul-qty-btn"
                                     id="qtyDecreaseBtn"
                                     aria-label="Kurangi jumlah"
-                                    {{ ! $isAvailable ? 'disabled' : '' }}
+                                    {{ ! $canRent ? 'disabled' : '' }}
                                 >
                                     &minus;
                                 </button>
@@ -168,17 +184,17 @@
                                     id="jumlahSewa"
                                     name="jumlah"
                                     class="simpul-qty-input"
-                                    value="{{ $isAvailable ? 1 : 0 }}"
-                                    min="{{ $isAvailable ? 1 : 0 }}"
-                                    max="{{ $peralatan->stok_tersedia }}"
-                                    {{ ! $isAvailable ? 'readonly disabled' : 'required' }}
+                                    value="{{ $canRent ? 1 : 0 }}"
+                                    min="{{ $canRent ? 1 : 0 }}"
+                                    max="{{ $canRent ? $peralatan->stok_tersedia : 0 }}"
+                                    {{ ! $canRent ? 'readonly disabled' : 'required' }}
                                 >
                                 <button
                                     type="button"
                                     class="simpul-qty-btn"
                                     id="qtyIncreaseBtn"
                                     aria-label="Tambah jumlah"
-                                    {{ ! $isAvailable ? 'disabled' : '' }}
+                                    {{ ! $canRent ? 'disabled' : '' }}
                                 >
                                     +
                                 </button>
@@ -190,7 +206,11 @@
                         <div class="d-flex justify-content-between align-items-center">
                             <span class="small" style="color: var(--simpul-text-muted);">Subtotal Harian</span>
                             <span class="fw-bold" id="subtotalHarianDisplay" style="color: var(--simpul-primary);">
-                                Rp {{ number_format($isAvailable ? $peralatan->tarif_harian : 0, 0, ',', '.') }}
+                                @if ($hasTarif)
+                                    Rp {{ number_format($isAvailable ? (float) $peralatan->tarif_harian : 0, 0, ',', '.') }}
+                                @else
+                                    Tarif Belum Ditentukan
+                                @endif
                             </span>
                         </div>
                     </div>
@@ -205,6 +225,11 @@
                             <button type="button" class="btn flex-fill py-2 btn-simpul-disabled" disabled aria-disabled="true">
                                 <i class="bi bi-cart-plus me-1"></i>
                                 <span>Stok Habis</span>
+                            </button>
+                        @elseif (! $hasTarif)
+                            <button type="button" class="btn flex-fill py-2 btn-simpul-disabled" disabled aria-disabled="true">
+                                <i class="bi bi-info-circle me-1"></i>
+                                <span>Tarif Belum Ditentukan</span>
                             </button>
                         @elseif (Auth::check())
                             <button type="submit" class="btn flex-fill py-2 btn-simpul-primary">
@@ -231,7 +256,7 @@
         const btnDec = document.getElementById('qtyDecreaseBtn');
         const btnInc = document.getElementById('qtyIncreaseBtn');
         const subtotalEl = document.getElementById('subtotalHarianDisplay');
-        const dailyRate = {{ (float) $peralatan->tarif_harian }};
+        const dailyRate = {{ (float) ($peralatan->tarif_harian ?? 0) }};
 
         if (!qtyInput || !subtotalEl || qtyInput.disabled) return;
 

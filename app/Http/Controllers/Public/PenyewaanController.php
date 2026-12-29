@@ -54,6 +54,20 @@ class PenyewaanController extends Controller
                 ->with('error', 'Pilih minimal 1 alat dari keranjang untuk diajukan penyewaannya.');
         }
 
+        $adaItemTidakValid = $keranjangs->contains(function (Keranjang $item) {
+            if (! $item->peralatan || $item->peralatan->peruntukan !== 'publik') {
+                return true;
+            }
+
+            return $item->peralatan->tarif_harian === null || (float) $item->peralatan->tarif_harian <= 0;
+        });
+
+        if ($adaItemTidakValid) {
+            return redirect()
+                ->route('public.keranjang.index')
+                ->with('error', 'Terdapat alat bukan sewa publik atau tarif sewa belum ditentukan. Hubungi admin untuk informasi penyewaan.');
+        }
+
         $adaStokBermasalah = $keranjangs->contains(function (Keranjang $item) {
             if (! $item->peralatan) {
                 return true;
@@ -156,7 +170,15 @@ class PenyewaanController extends Controller
                 foreach ($keranjangs as $item) {
                     $peralatan = $peralatans->get($item->peralatan_id);
 
-                    if (! $peralatan || $peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia < $item->jumlah) {
+                    if (! $peralatan || $peralatan->peruntukan !== 'publik') {
+                        throw new RuntimeException('Terdapat alat yang tidak tersedia untuk penyewaan publik.');
+                    }
+
+                    if ($peralatan->tarif_harian === null || (float) $peralatan->tarif_harian <= 0) {
+                        throw new RuntimeException('Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.');
+                    }
+
+                    if ($peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia < $item->jumlah) {
                         $namaAlat = $peralatan->nama_alat ?? 'Peralatan';
                         $stok = $peralatan->stok_tersedia ?? 0;
 

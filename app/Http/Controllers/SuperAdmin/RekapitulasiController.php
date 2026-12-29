@@ -49,12 +49,14 @@ class RekapitulasiController extends Controller
             $filter['jenis_laporan'],
             $filter['tanggal_mulai'],
             $filter['tanggal_akhir'],
+            $filter['peruntukan'],
         );
 
         return view('super_admin.rekapitulasi.index', [
             'jenisLaporan' => $filter['jenis_laporan'],
             'jenisLabel' => self::JENIS_LAPORAN_LABELS[$filter['jenis_laporan']],
             'jenisOptions' => self::JENIS_LAPORAN_LABELS,
+            'peruntukan' => $filter['peruntukan'],
             'tanggalMulai' => $filter['tanggal_mulai'],
             'tanggalAkhir' => $filter['tanggal_akhir'],
             'rows' => $reportData['rows'],
@@ -81,6 +83,7 @@ class RekapitulasiController extends Controller
             $filter['jenis_laporan'],
             $filter['tanggal_mulai'],
             $filter['tanggal_akhir'],
+            $filter['peruntukan'],
         );
 
         if ($reportData['rows']->isEmpty()) {
@@ -94,6 +97,7 @@ class RekapitulasiController extends Controller
         $pdf = Pdf::loadView('super_admin.rekapitulasi.pdf', [
             'jenisLaporan' => $filter['jenis_laporan'],
             'jenisLabel' => self::JENIS_LAPORAN_LABELS[$filter['jenis_laporan']],
+            'peruntukan' => $filter['peruntukan'],
             'tanggalMulai' => $filter['tanggal_mulai'],
             'tanggalAkhir' => $filter['tanggal_akhir'],
             'rows' => $reportData['rows'],
@@ -128,6 +132,7 @@ class RekapitulasiController extends Controller
             $filter['jenis_laporan'],
             $filter['tanggal_mulai'],
             $filter['tanggal_akhir'],
+            $filter['peruntukan'],
         );
 
         if ($reportData['rows']->isEmpty()) {
@@ -151,13 +156,18 @@ class RekapitulasiController extends Controller
     /**
      * Validasi terpusat parameter filter laporan untuk index, PDF, dan Excel.
      *
-     * @return array{jenis_laporan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}
+     * @return array{jenis_laporan: string, peruntukan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}
      */
     private function parseAndValidateFilter(Request $request): array
     {
         $jenisLaporan = (string) $request->query('jenis_laporan', 'penyewaan');
         if (! array_key_exists($jenisLaporan, self::JENIS_LAPORAN_LABELS)) {
             $jenisLaporan = 'penyewaan';
+        }
+
+        $peruntukan = (string) $request->query('peruntukan', 'semua');
+        if (! in_array($peruntukan, ['semua', 'publik', 'internal'], true)) {
+            $peruntukan = 'semua';
         }
 
         $tanggalMulai = $request->query('tanggal_mulai');
@@ -176,6 +186,7 @@ class RekapitulasiController extends Controller
         if ($validator->fails()) {
             return [
                 'jenis_laporan' => $jenisLaporan,
+                'peruntukan' => $peruntukan,
                 'tanggal_mulai' => null,
                 'tanggal_akhir' => null,
                 'error' => 'Rentang tanggal tidak valid',
@@ -189,6 +200,7 @@ class RekapitulasiController extends Controller
             if ($akhir->lt($mulai)) {
                 return [
                     'jenis_laporan' => $jenisLaporan,
+                    'peruntukan' => $peruntukan,
                     'tanggal_mulai' => $tanggalMulai,
                     'tanggal_akhir' => $tanggalAkhir,
                     'error' => 'Rentang tanggal tidak valid',
@@ -198,6 +210,7 @@ class RekapitulasiController extends Controller
 
         return [
             'jenis_laporan' => $jenisLaporan,
+            'peruntukan' => $peruntukan,
             'tanggal_mulai' => $tanggalMulai,
             'tanggal_akhir' => $tanggalAkhir,
             'error' => null,
@@ -207,13 +220,16 @@ class RekapitulasiController extends Controller
     /**
      * Ambil parameter query filter untuk redirect kembali ke halaman index.
      *
-     * @param  array{jenis_laporan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}  $filter
+     * @param  array{jenis_laporan: string, peruntukan: string, tanggal_mulai: ?string, tanggal_akhir: ?string, error: ?string}  $filter
      * @return array<string, string>
      */
     private function filterQueryParams(array $filter): array
     {
         return array_filter([
             'jenis_laporan' => $filter['jenis_laporan'],
+            'peruntukan' => $filter['jenis_laporan'] === 'inventaris' && $filter['peruntukan'] !== 'semua'
+                ? $filter['peruntukan']
+                : null,
             'tanggal_mulai' => $filter['tanggal_mulai'],
             'tanggal_akhir' => $filter['tanggal_akhir'],
         ], fn ($value) => $value !== null && $value !== '');
@@ -224,10 +240,15 @@ class RekapitulasiController extends Controller
      *
      * @return array{rows: Collection<int, mixed>, summary: array<string, mixed>}
      */
-    private function buildReportData(string $jenisLaporan, ?string $tanggalMulai, ?string $tanggalAkhir): array
-    {
+    private function buildReportData(
+        string $jenisLaporan,
+        ?string $tanggalMulai,
+        ?string $tanggalAkhir,
+        string $peruntukan = 'semua'
+    ): array {
         if ($jenisLaporan === 'inventaris') {
             $rows = Peralatan::with('kategori')
+                ->when(in_array($peruntukan, ['publik', 'internal'], true), fn ($query) => $query->where('peruntukan', $peruntukan))
                 ->when($tanggalMulai !== null, fn ($query) => $query->where(
                     'created_at',
                     '>=',

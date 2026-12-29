@@ -26,8 +26,21 @@ class InventarisController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
         $kategoriId = $request->query('kategori_id');
+        $peruntukan = (string) $request->query('peruntukan', 'semua');
+
+        if (! in_array($peruntukan, ['semua', 'publik', 'internal'], true)) {
+            $peruntukan = 'semua';
+        }
+
+        $countSemua = Peralatan::count();
+        $countPublik = Peralatan::where('peruntukan', 'publik')->count();
+        $countInternal = Peralatan::where('peruntukan', 'internal')->count();
 
         $query = Peralatan::with('kategori')->orderByDesc('created_at');
+
+        if ($peruntukan !== 'semua') {
+            $query->where('peruntukan', $peruntukan);
+        }
 
         if ($search !== '') {
             $query->where(function ($subQuery) use ($search) {
@@ -41,13 +54,20 @@ class InventarisController extends Controller
         }
 
         $peralatans = $query->paginate(10)->withQueryString();
-        $kategoris = Kategori::orderBy('nama_kategori')->get();
+        $kategoris = Kategori::withCount(['peralatans' => fn ($q) => $q->withTrashed()])
+            ->orderBy('peruntukan')
+            ->orderBy('nama_kategori')
+            ->get();
 
         return view('super_admin.inventaris.index', compact(
             'peralatans',
             'kategoris',
             'search',
             'kategoriId',
+            'peruntukan',
+            'countSemua',
+            'countPublik',
+            'countInternal',
         ));
     }
 
@@ -88,8 +108,20 @@ class InventarisController extends Controller
                 $kodeAlat = $this->generateUniqueKodeAlat();
             }
 
+            $peruntukan = $validated['peruntukan'];
+            $satuan = trim((string) ($validated['satuan'] ?? ''));
+            if ($satuan === '') {
+                $satuan = 'unit';
+            }
+
+            $tarifHarian = null;
+            if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
+                $tarifHarian = (float) $validated['tarif_harian'];
+            }
+
             Peralatan::create([
                 'kategori_id' => (int) $validated['kategori_id'],
+                'peruntukan' => $peruntukan,
                 'kode_alat' => $kodeAlat,
                 'nama_alat' => trim($validated['nama_alat']),
                 'slug' => $this->generateUniqueSlug($validated['nama_alat']),
@@ -97,7 +129,8 @@ class InventarisController extends Controller
                 'spesifikasi' => $validated['spesifikasi'] ?? null,
                 'stok_total' => $stokTotal,
                 'stok_tersedia' => $stokTersedia,
-                'tarif_harian' => (float) $validated['tarif_harian'],
+                'satuan' => $satuan,
+                'tarif_harian' => $tarifHarian,
                 'kondisi' => $validated['kondisi'],
                 'gambar' => $gambarNama,
                 'gambar_data' => $gambarData,
@@ -145,6 +178,28 @@ class InventarisController extends Controller
         DB::transaction(function () use ($peralatan, $validated, $gambarBaruData, $gambarBaruMime, $gambarBaruNama, &$gambarLamaPath) {
             $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
+            $peruntukanBaru = $validated['peruntukan'];
+            if ($peruntukanBaru !== $lockedAlat->peruntukan) {
+                $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
+                    ->whereHas('penyewaan', function ($query) {
+                        $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
+                    })
+                    ->exists();
+
+                $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
+                    ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
+                    ->whereHas('peminjamanInternal', function ($query) {
+                        $query->where('status', 'dipinjam');
+                    })
+                    ->exists();
+
+                if ($hasActivePenyewaan || $hasActivePeminjaman) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
+                    ]);
+                }
+            }
+
             $stokTersediaBaru = (int) $validated['stok_tersedia'];
             $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
             $stokTotalLama = (int) $lockedAlat->stok_total;
@@ -165,8 +220,20 @@ class InventarisController extends Controller
             $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
             $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
 
+            $peruntukan = $validated['peruntukan'];
+            $satuan = trim((string) ($validated['satuan'] ?? ''));
+            if ($satuan === '') {
+                $satuan = 'unit';
+            }
+
+            $tarifHarian = null;
+            if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
+                $tarifHarian = (float) $validated['tarif_harian'];
+            }
+
             $dataUpdate = [
                 'kategori_id' => (int) $validated['kategori_id'],
+                'peruntukan' => $peruntukan,
                 'kode_alat' => $kodeAlatBaru,
                 'nama_alat' => $namaAlatBaru,
                 'slug' => $slugBaru,
@@ -174,7 +241,8 @@ class InventarisController extends Controller
                 'spesifikasi' => $validated['spesifikasi'] ?? null,
                 'stok_total' => $stokTotalBaru,
                 'stok_tersedia' => $stokTersediaBaru,
-                'tarif_harian' => (float) $validated['tarif_harian'],
+                'satuan' => $satuan,
+                'tarif_harian' => $tarifHarian,
                 'kondisi' => $validated['kondisi'],
             ];
 
@@ -211,6 +279,28 @@ class InventarisController extends Controller
         try {
             $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPathToDelete) {
                 $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+
+            $peruntukanBaru = $validated['peruntukan'];
+            if ($peruntukanBaru !== $lockedAlat->peruntukan) {
+                $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
+                    ->whereHas('penyewaan', function ($query) {
+                        $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
+                    })
+                    ->exists();
+
+                $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
+                    ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
+                    ->whereHas('peminjamanInternal', function ($query) {
+                        $query->where('status', 'dipinjam');
+                    })
+                    ->exists();
+
+                if ($hasActivePenyewaan || $hasActivePeminjaman) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
+                    ]);
+                }
+            }
 
                 $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
                     ->whereHas('penyewaan', function ($query) {
@@ -289,10 +379,17 @@ class InventarisController extends Controller
         return [
             'nama_alat' => ['required', 'string', 'max:100'],
             'kode_alat' => ['nullable', 'string', 'max:30', $kodeAlatUnique],
-            'kategori_id' => ['required', 'exists:kategoris,id'],
+            'peruntukan' => ['required', Rule::in(['publik', 'internal'])],
+            'kategori_id' => [
+                'required',
+                Rule::exists('kategoris', 'id')->where(
+                    fn ($query) => $query->where('peruntukan', request()->input('peruntukan'))
+                ),
+            ],
             'deskripsi' => ['nullable', 'string', 'max:500'],
             'spesifikasi' => ['nullable', 'string'],
-            'tarif_harian' => ['required', 'numeric', 'min:0'],
+            'satuan' => ['nullable', 'string', 'max:30'],
+            'tarif_harian' => ['nullable', 'numeric', 'min:0'],
             'stok_total' => ['nullable', 'integer', 'min:0'],
             'stok_tersedia' => $isUpdate
                 ? ['required', 'integer', 'min:0']
@@ -313,8 +410,8 @@ class InventarisController extends Controller
     {
         return [
             'nama_alat.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
+            'peruntukan.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
             'kategori_id.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
-            'tarif_harian.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
             'stok_tersedia.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
             'kondisi.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
             'gambar.required' => 'Mohon lengkapi semua kolom yang wajib diisi',
@@ -322,8 +419,10 @@ class InventarisController extends Controller
             'nama_alat.max' => 'Nama alat maksimal 100 karakter.',
             'kode_alat.max' => 'Kode alat maksimal 30 karakter.',
             'kode_alat.unique' => 'Kode alat sudah digunakan oleh peralatan lain atau data yang pernah diarsipkan.',
-            'kategori_id.exists' => 'Kategori yang dipilih tidak valid.',
+            'peruntukan.in' => 'Pilihan peruntukan alat tidak valid.',
+            'kategori_id.exists' => 'Kategori / paket yang dipilih tidak sesuai dengan peruntukan alat.',
             'deskripsi.max' => 'Deskripsi maksimal 500 karakter.',
+            'satuan.max' => 'Satuan maksimal 30 karakter.',
             'tarif_harian.numeric' => 'Harga sewa harus berupa angka.',
             'tarif_harian.min' => 'Harga sewa tidak boleh kurang dari 0.',
             'stok_total.integer' => 'Stok total harus berupa bilangan bulat.',
@@ -339,6 +438,104 @@ class InventarisController extends Controller
             'gambar.mimes' => 'Format atau ukuran file gambar tidak sesuai',
             'gambar.max' => 'Format atau ukuran file gambar tidak sesuai',
         ];
+    }
+
+    /**
+     * Tambah kategori / paket baru untuk alat publik atau internal.
+     */
+    public function storeKategori(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama_kategori' => ['required', 'string', 'max:100'],
+            'peruntukan' => ['required', Rule::in(['publik', 'internal'])],
+            'deskripsi' => ['nullable', 'string', 'max:500'],
+        ], [
+            'nama_kategori.required' => 'Nama kategori / paket wajib diisi.',
+            'nama_kategori.max' => 'Nama kategori / paket maksimal 100 karakter.',
+            'peruntukan.required' => 'Peruntukan kategori wajib dipilih.',
+            'peruntukan.in' => 'Peruntukan kategori tidak valid.',
+            'deskripsi.max' => 'Deskripsi kategori maksimal 500 karakter.',
+        ]);
+
+        Kategori::create([
+            'nama_kategori' => trim($validated['nama_kategori']),
+            'slug' => $this->generateUniqueKategoriSlug($validated['nama_kategori']),
+            'peruntukan' => $validated['peruntukan'],
+            'deskripsi' => $validated['deskripsi'] ?? null,
+        ]);
+
+        return back()->with('success', 'Kategori / paket berhasil ditambahkan.');
+    }
+
+    /**
+     * Perbarui kategori / paket.
+     */
+    public function updateKategori(Request $request, Kategori $kategori): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama_kategori' => ['required', 'string', 'max:100'],
+            'peruntukan' => ['required', Rule::in(['publik', 'internal'])],
+            'deskripsi' => ['nullable', 'string', 'max:500'],
+        ], [
+            'nama_kategori.required' => 'Nama kategori / paket wajib diisi.',
+            'nama_kategori.max' => 'Nama kategori / paket maksimal 100 karakter.',
+            'peruntukan.required' => 'Peruntukan kategori wajib dipilih.',
+            'peruntukan.in' => 'Peruntukan kategori tidak valid.',
+            'deskripsi.max' => 'Deskripsi kategori maksimal 500 karakter.',
+        ]);
+
+        $namaBaru = trim($validated['nama_kategori']);
+        if ($validated['peruntukan'] !== $kategori->peruntukan && $kategori->peralatans()->where('peruntukan', '!=', $validated['peruntukan'])->exists()) {
+            return back()->with('error', 'Peruntukan kategori tidak dapat diubah karena masih berisi alat dengan peruntukan berbeda.');
+        }
+
+        $slugBaru = $namaBaru === $kategori->nama_kategori
+            ? $kategori->slug
+            : $this->generateUniqueKategoriSlug($namaBaru, $kategori->id);
+
+        $kategori->update([
+            'nama_kategori' => $namaBaru,
+            'slug' => $slugBaru,
+            'peruntukan' => $validated['peruntukan'],
+            'deskripsi' => $validated['deskripsi'] ?? null,
+        ]);
+
+        return back()->with('success', 'Kategori / paket berhasil diperbarui.');
+    }
+
+    /**
+     * Hapus kategori / paket jika tidak lagi digunakan oleh peralatan mana pun.
+     */
+    public function destroyKategori(Kategori $kategori): RedirectResponse
+    {
+        if ($kategori->peralatans()->withTrashed()->exists()) {
+            return back()->with('error', 'Kategori tidak dapat dihapus karena masih digunakan oleh data peralatan.');
+        }
+
+        $kategori->delete();
+
+        return back()->with('success', 'Kategori / paket berhasil dihapus.');
+    }
+
+    /**
+     * Membuat slug unik untuk kategori.
+     */
+    private function generateUniqueKategoriSlug(string $namaKategori, ?int $ignoreId = null): string
+    {
+        $baseSlug = Str::slug($namaKategori) ?: 'kategori';
+        $slug = $baseSlug;
+        $counter = 2;
+
+        while (
+            Kategori::where('slug', $slug)
+                ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+                ->exists()
+        ) {
+            $slug = $baseSlug.'-'.$counter;
+            $counter++;
+        }
+
+        return $slug;
     }
 
     /**

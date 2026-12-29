@@ -27,6 +27,13 @@
 @endpush
 
 @section('content')
+    @php
+        $defaultPeruntukan = old('peruntukan', request()->query('peruntukan', 'publik'));
+        if (! in_array($defaultPeruntukan, ['publik', 'internal'], true)) {
+            $defaultPeruntukan = 'publik';
+        }
+    @endphp
+
     <nav aria-label="breadcrumb" class="mb-3">
         <ol class="breadcrumb simpul-breadcrumb mb-0">
             <li class="breadcrumb-item"><a href="{{ route('super_admin.inventaris.index') }}">Master Inventaris</a></li>
@@ -37,7 +44,7 @@
     <div class="mb-4">
         <h1 class="simpul-admin-page-title">Tambah Data Alat</h1>
         <p class="simpul-admin-page-subtitle">
-            Lengkapi informasi peralatan sanggar baru. Data yang tersimpan akan tersinkron ke katalog publik.
+            Lengkapi informasi peralatan sanggar baru sesuai peruntukannya (Sewa Publik atau Peminjaman Internal).
         </p>
     </div>
 
@@ -80,16 +87,36 @@
                         </div>
 
                         <div class="col-12 col-md-6">
-                            <label for="kategori_id" class="simpul-form-label">Kategori <span class="text-danger">*</span></label>
+                            <label for="peruntukan" class="simpul-form-label">Peruntukan <span class="text-danger">*</span></label>
+                            <select
+                                id="peruntukan"
+                                name="peruntukan"
+                                class="form-select simpul-form-control @error('peruntukan') is-invalid @enderror"
+                                required
+                            >
+                                <option value="publik" @selected($defaultPeruntukan === 'publik')>Sewa Publik</option>
+                                <option value="internal" @selected($defaultPeruntukan === 'internal')>Peminjaman Internal</option>
+                            </select>
+                            @error('peruntukan')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-6">
+                            <label for="kategori_id" class="simpul-form-label">Kategori / Paket <span class="text-danger">*</span></label>
                             <select
                                 id="kategori_id"
                                 name="kategori_id"
                                 class="form-select simpul-form-control @error('kategori_id') is-invalid @enderror"
                                 required
                             >
-                                <option value="">-- Pilih Kategori --</option>
+                                <option value="">-- Pilih Kategori / Paket --</option>
                                 @foreach ($kategoris as $kategori)
-                                    <option value="{{ $kategori->id }}" @selected((string) old('kategori_id') === (string) $kategori->id)>
+                                    <option
+                                        value="{{ $kategori->id }}"
+                                        data-peruntukan="{{ $kategori->peruntukan }}"
+                                        @selected((string) old('kategori_id') === (string) $kategori->id)
+                                    >
                                         {{ $kategori->nama_kategori }}
                                     </option>
                                 @endforeach
@@ -116,19 +143,36 @@
                             @enderror
                         </div>
 
-                        <div class="col-12 col-md-4">
-                            <label for="tarif_harian" class="simpul-form-label">Harga Sewa (Rp / Hari) <span class="text-danger">*</span></label>
+                        <div class="col-12 col-md-6">
+                            <label for="satuan" class="simpul-form-label">Satuan</label>
+                            <input
+                                type="text"
+                                id="satuan"
+                                name="satuan"
+                                value="{{ old('satuan', 'unit') }}"
+                                class="form-control simpul-form-control @error('satuan') is-invalid @enderror"
+                                placeholder="unit, buah, pcs, paket"
+                            >
+                            @error('satuan')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-4" id="hargaSewaGroup">
+                            <label for="tarif_harian" class="simpul-form-label">Harga Sewa (Rp / Hari)</label>
                             <input
                                 type="number"
                                 id="tarif_harian"
                                 name="tarif_harian"
-                                value="{{ old('tarif_harian', 0) }}"
+                                value="{{ old('tarif_harian') }}"
                                 min="0"
                                 step="1000"
                                 class="form-control simpul-form-control @error('tarif_harian') is-invalid @enderror"
-                                placeholder="35000"
-                                required
+                                placeholder="Kosongkan jika belum ditentukan"
                             >
+                            <div class="form-text small" style="color: var(--simpul-text-muted);">
+                                Opsional. Kosongkan jika tarif belum ditentukan.
+                            </div>
                             @error('tarif_harian')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
@@ -140,7 +184,7 @@
                                 type="number"
                                 id="stok_total"
                                 name="stok_total"
-                                value="{{ old('stok_total', 0) }}"
+                                value="{{ old('stok_total', 1) }}"
                                 min="0"
                                 class="form-control simpul-form-control @error('stok_total') is-invalid @enderror"
                             >
@@ -240,23 +284,63 @@
         document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('gambar');
             const preview = document.getElementById('gambarPreview');
-            if (!input || !preview) return;
+            if (input && preview) {
+                const defaultSrc = preview.getAttribute('src');
+                input.addEventListener('change', function () {
+                    const file = input.files && input.files[0];
+                    if (!file) {
+                        preview.setAttribute('src', defaultSrc);
+                        return;
+                    }
+                    const reader = new FileReader();
+                    reader.onload = function (e) {
+                        preview.setAttribute('src', e.target.result);
+                    };
+                    reader.readAsDataURL(file);
+                });
+            }
 
-            const defaultSrc = preview.getAttribute('src');
+            // Sinkronisasi kategori/paket & input harga sewa berdasarkan Peruntukan
+            const peruntukanSelect = document.getElementById('peruntukan');
+            const kategoriSelect = document.getElementById('kategori_id');
+            const hargaGroup = document.getElementById('hargaSewaGroup');
+            const hargaInput = document.getElementById('tarif_harian');
 
-            input.addEventListener('change', function () {
-                const file = input.files && input.files[0];
-                if (!file) {
-                    preview.setAttribute('src', defaultSrc);
-                    return;
+            const syncPeruntukan = () => {
+                if (!peruntukanSelect || !kategoriSelect) return;
+                const mode = peruntukanSelect.value;
+
+                // Tampilkan/sembunyikan harga sewa
+                if (hargaGroup) {
+                    const isInternal = mode === 'internal';
+                    hargaGroup.classList.toggle('d-none', isInternal);
+                    if (hargaInput && isInternal) {
+                        hargaInput.value = '';
+                    }
                 }
 
-                const reader = new FileReader();
-                reader.onload = function (e) {
-                    preview.setAttribute('src', e.target.result);
-                };
-                reader.readAsDataURL(file);
-            });
+                // Filter opsi kategori sesuai peruntukan
+                const options = Array.from(kategoriSelect.querySelectorAll('option[data-peruntukan]'));
+                let selectedVisible = false;
+
+                options.forEach((opt) => {
+                    const match = opt.dataset.peruntukan === mode;
+                    opt.hidden = !match;
+                    opt.disabled = !match;
+                    if (opt.selected && match) {
+                        selectedVisible = true;
+                    }
+                });
+
+                if (kategoriSelect.value !== '' && !selectedVisible) {
+                    kategoriSelect.value = '';
+                }
+            };
+
+            if (peruntukanSelect) {
+                peruntukanSelect.addEventListener('change', syncPeruntukan);
+                syncPeruntukan();
+            }
         });
     </script>
 @endpush

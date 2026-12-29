@@ -43,6 +43,10 @@ class KeranjangInternalController extends Controller
 
         $peralatan = Peralatan::findOrFail($validated['peralatan_id']);
 
+        if ($peralatan->peruntukan !== 'internal') {
+            return back()->with('error', 'Alat ini bukan peralatan peminjaman internal.');
+        }
+
         if ($peralatan->stok_tersedia <= 0) {
             return back()->with('error', "Stok {$peralatan->nama_alat} sedang kosong.");
         }
@@ -86,6 +90,10 @@ class KeranjangInternalController extends Controller
         ]);
 
         $keranjangInternal->load('peralatan');
+
+        if (! $keranjangInternal->peralatan || $keranjangInternal->peralatan->peruntukan !== 'internal') {
+            return back()->with('error', 'Alat ini bukan peralatan peminjaman internal.');
+        }
 
         if ($validated['jumlah'] > $keranjangInternal->peralatan->stok_tersedia) {
             return back()->with('error', "Jumlah {$keranjangInternal->peralatan->nama_alat} melebihi stok tersedia ({$keranjangInternal->peralatan->stok_tersedia} unit).");

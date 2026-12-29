@@ -53,7 +53,7 @@
                 href="{{ route('admin.katalog.index', array_filter(['search' => request('search')])) }}"
                 class="simpul-category-pill {{ ! request('kategori') ? 'active' : '' }}"
             >
-                Semua Alat
+                Semua Paket
             </a>
             @foreach ($kategoris as $kategori)
                 <a
@@ -90,6 +90,7 @@
                 @php
                     $isAvailable = $item->stok_tersedia > 0 && $item->kondisi !== 'rusak';
                     $isBorrowedInternal = (bool) ($item->sedang_dipinjam_internal ?? false);
+                    $satuanLabel = $item->satuan ?: 'unit';
                 @endphp
                 <div class="col-12 col-md-6 col-xl-4">
                     <article class="simpul-equipment-card">
@@ -136,7 +137,7 @@
                                 @if ($isAvailable)
                                     <div style="min-width: 78px;">
                                         <div class="fw-bold small" style="color: var(--simpul-text); line-height: 1.2;">
-                                            Stok: {{ $item->stok_tersedia }} unit
+                                            Stok: {{ $item->stok_tersedia }} {{ $satuanLabel }}
                                         </div>
                                         <div class="text-muted" style="font-size: 0.72rem;">Siap latihan</div>
                                     </div>
@@ -171,7 +172,7 @@
                                 @elseif ($isBorrowedInternal)
                                     <div>
                                         <div class="fw-bold small text-danger" style="line-height: 1.2;">
-                                            Stok: 0 unit
+                                            Stok: 0 {{ $satuanLabel }}
                                         </div>
                                         <div class="text-muted" style="font-size: 0.72rem;">Catat kembali</div>
                                     </div>
@@ -182,7 +183,7 @@
                                 @else
                                     <div>
                                         <div class="fw-bold small text-danger" style="line-height: 1.2;">
-                                            Stok: 0 unit
+                                            Stok: 0 {{ $satuanLabel }}
                                         </div>
                                         <div class="text-muted" style="font-size: 0.72rem;">Tidak tersedia</div>
                                     </div>

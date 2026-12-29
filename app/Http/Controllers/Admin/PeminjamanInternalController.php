@@ -137,6 +137,7 @@ class PeminjamanInternalController extends Controller
             $mode = 'multi';
         } else {
             $peralatans = Peralatan::with('kategori')
+                ->internal()
                 ->where('stok_tersedia', '>', 0)
                 ->where('kondisi', '!=', 'rusak')
                 ->orderBy('nama_alat')
@@ -230,7 +231,14 @@ class PeminjamanInternalController extends Controller
             foreach ($requestedQtyByPeralatan as $pid => $qty) {
                 $alat = $peralatans->get($pid);
 
-                if (! $alat || $alat->kondisi === 'rusak') {
+                if (! $alat || $alat->peruntukan !== 'internal') {
+                    $nama = $alat?->nama_alat ?? "ID #{$pid}";
+                    $errors['stok_'.$pid] = "{$nama} bukan peralatan untuk peminjaman internal.";
+
+                    continue;
+                }
+
+                if ($alat->kondisi === 'rusak') {
                     $nama = $alat?->nama_alat ?? "ID #{$pid}";
                     $errors['stok_'.$pid] = "{$nama} sedang rusak atau tidak tersedia untuk dipinjam.";
 

@@ -143,6 +143,9 @@
                         : url('/public/katalog/' . $item->slug);
                     $addCartUrl = Route::has('public.keranjang.store') ? route('public.keranjang.store') : '#';
                     $isAvailable = $item->stok_tersedia > 0;
+                    $hasTarif = $item->tarif_harian !== null && (float) $item->tarif_harian > 0;
+                    $canRent = $isAvailable && $hasTarif;
+                    $satuanLabel = $item->satuan ?: 'unit';
                 @endphp
                 <div class="col-12 col-md-6 col-lg-3">
                     <article class="simpul-equipment-card">
@@ -163,7 +166,7 @@
                                 </span>
                                 @if ($isAvailable)
                                     <span class="simpul-stock-badge simpul-stock-badge--available">
-                                        Tersedia: {{ $item->stok_tersedia }} unit
+                                        Tersedia: {{ $item->stok_tersedia }} {{ $satuanLabel }}
                                     </span>
                                 @else
                                     <span class="simpul-stock-badge simpul-stock-badge--empty">
@@ -184,8 +187,12 @@
 
                             <div class="simpul-equipment-footer">
                                 <div class="mb-3">
-                                    <span class="simpul-price-value">Rp {{ number_format($item->tarif_harian, 0, ',', '.') }}</span>
-                                    <span class="simpul-price-unit"> / hari</span>
+                                    @if ($hasTarif)
+                                        <span class="simpul-price-value">Rp {{ number_format((float) $item->tarif_harian, 0, ',', '.') }}</span>
+                                        <span class="simpul-price-unit"> / {{ $satuanLabel }} / hari</span>
+                                    @else
+                                        <span class="small fw-semibold" style="color: var(--simpul-text-muted);">Tarif Belum Ditentukan</span>
+                                    @endif
                                 </div>
 
                                 <div class="d-flex gap-2">
@@ -199,8 +206,8 @@
                                         <input type="hidden" name="jumlah" value="1">
                                         <button
                                             type="submit"
-                                            class="btn w-100 py-2 px-2 {{ $isAvailable ? 'btn-simpul-primary' : 'btn-simpul-disabled' }}"
-                                            {{ ! $isAvailable ? 'disabled aria-disabled=true' : '' }}
+                                            class="btn w-100 py-2 px-2 {{ $canRent ? 'btn-simpul-primary' : 'btn-simpul-disabled' }}"
+                                            {{ ! $canRent ? 'disabled aria-disabled=true' : '' }}
                                         >
                                             <i class="bi bi-cart-plus me-1"></i>+ Keranjang
                                         </button>

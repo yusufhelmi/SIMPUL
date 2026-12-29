@@ -6,6 +6,7 @@
     @php
         $exportParams = array_filter([
             'jenis_laporan' => $jenisLaporan,
+            'peruntukan' => ($jenisLaporan === 'inventaris' && ($peruntukan ?? 'semua') !== 'semua') ? $peruntukan : null,
             'tanggal_mulai' => $tanggalMulai,
             'tanggal_akhir' => $tanggalAkhir,
         ], fn ($value) => $value !== null && $value !== '');
@@ -61,7 +62,7 @@
     {{-- Card Filter Laporan --}}
     <div class="simpul-admin-table-card p-3 p-md-4 mb-4" style="background-color: var(--simpul-admin-sidebar-bg);">
         <form method="GET" action="{{ route('super_admin.rekapitulasi.index') }}" class="row g-3 align-items-end">
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
                 <label for="jenis_laporan" class="simpul-form-label">Jenis Rekapitulasi</label>
                 <select id="jenis_laporan" name="jenis_laporan" class="form-select simpul-form-control">
                     @foreach ($jenisOptions as $key => $label)
@@ -69,6 +70,15 @@
                             {{ $label }}
                         </option>
                     @endforeach
+                </select>
+            </div>
+
+            <div class="col-12 col-sm-6 col-md-2 {{ $jenisLaporan !== 'inventaris' ? 'd-none' : '' }}" id="filterPeruntukanWrap">
+                <label for="peruntukan" class="simpul-form-label">Peruntukan</label>
+                <select id="peruntukan" name="peruntukan" class="form-select simpul-form-control">
+                    <option value="semua" @selected(($peruntukan ?? 'semua') === 'semua')>Semua</option>
+                    <option value="publik" @selected(($peruntukan ?? 'semua') === 'publik')>Publik</option>
+                    <option value="internal" @selected(($peruntukan ?? 'semua') === 'internal')>Internal</option>
                 </select>
             </div>
 
@@ -83,7 +93,7 @@
                 >
             </div>
 
-            <div class="col-12 col-sm-6 col-md-3">
+            <div class="col-12 col-sm-6 col-md-2">
                 <label for="tanggal_akhir" class="simpul-form-label">Tanggal Akhir</label>
                 <input
                     type="date"
@@ -222,7 +232,8 @@
                         <tr>
                             <th>Kode Alat</th>
                             <th>Nama Alat</th>
-                            <th>Kategori</th>
+                            <th>Peruntukan</th>
+                            <th>Kategori / Paket</th>
                             <th>Kondisi</th>
                             <th class="text-end">Harga Sewa</th>
                             <th class="text-center">Stok Total</th>
@@ -236,21 +247,38 @@
                                     'label' => ucfirst(str_replace('_', ' ', (string) $alat->kondisi)),
                                     'class' => 'simpul-admin-badge--muted',
                                 ];
+                                $satuanLabel = $alat->satuan ?: 'unit';
+                                $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
                             @endphp
                             <tr>
                                 <td><code>{{ $alat->kode_alat }}</code></td>
                                 <td class="fw-semibold">{{ $alat->nama_alat }}</td>
+                                <td>
+                                    @if ($isInternal)
+                                        <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Internal</span>
+                                    @else
+                                        <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Publik</span>
+                                    @endif
+                                </td>
                                 <td>{{ $alat->kategori?->nama_kategori ?? '-' }}</td>
                                 <td>
                                     <span class="simpul-admin-badge {{ $kondisi['class'] }}">{{ $kondisi['label'] }}</span>
                                 </td>
-                                <td class="text-end text-nowrap">Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}</td>
-                                <td class="text-center">{{ $alat->stok_total }}</td>
-                                <td class="text-center fw-bold {{ $alat->stok_tersedia <= 0 ? 'text-danger' : '' }}">{{ $alat->stok_tersedia }}</td>
+                                <td class="text-end text-nowrap">
+                                    @if ($isInternal)
+                                        —
+                                    @elseif ($alat->tarif_harian === null || (float) $alat->tarif_harian <= 0)
+                                        <span class="small" style="color: var(--simpul-text-muted);">Belum ditentukan</span>
+                                    @else
+                                        Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}
+                                    @endif
+                                </td>
+                                <td class="text-center text-nowrap">{{ $alat->stok_total }} {{ $satuanLabel }}</td>
+                                <td class="text-center fw-bold text-nowrap {{ $alat->stok_tersedia <= 0 ? 'text-danger' : '' }}">{{ $alat->stok_tersedia }} {{ $satuanLabel }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="text-center py-5">
+                                <td colspan="8" class="text-center py-5">
                                     <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
                                     <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
                                 </td>
@@ -359,3 +387,19 @@
         </div>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const jenisSelect = document.getElementById('jenis_laporan');
+            const peruntukanWrap = document.getElementById('filterPeruntukanWrap');
+            if (!jenisSelect || !peruntukanWrap) return;
+
+            const togglePeruntukan = () => {
+                peruntukanWrap.classList.toggle('d-none', jenisSelect.value !== 'inventaris');
+            };
+            jenisSelect.addEventListener('change', togglePeruntukan);
+            togglePeruntukan();
+        });
+    </script>
+@endpush

@@ -20,7 +20,7 @@ class KatalogController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        $kategoris = Kategori::orderBy('nama_kategori')->get();
+        $kategoris = Kategori::publik()->orderBy('nama_kategori')->get();
 
         return view('katalog.landing', compact('peralatans', 'kategoris'));
     }
@@ -31,6 +31,7 @@ class KatalogController extends Controller
     public function landingShow(string $slug): View
     {
         $peralatan = Peralatan::with('kategori')
+            ->publik()
             ->where('slug', $slug)
             ->firstOrFail();
 
@@ -46,7 +47,7 @@ class KatalogController extends Controller
             ->paginate(12)
             ->withQueryString();
 
-        $kategoris = Kategori::orderBy('nama_kategori')->get();
+        $kategoris = Kategori::publik()->orderBy('nama_kategori')->get();
 
         return view('public.katalog.index', compact('peralatans', 'kategoris'));
     }
@@ -57,6 +58,7 @@ class KatalogController extends Controller
     public function show(string $slug): View
     {
         $peralatan = Peralatan::with('kategori')
+            ->publik()
             ->where('slug', $slug)
             ->firstOrFail();
 
@@ -69,6 +71,7 @@ class KatalogController extends Controller
     private function buildCatalogQuery(Request $request): Builder
     {
         return Peralatan::with('kategori')
+            ->publik()
             ->where('kondisi', '!=', 'rusak')
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
@@ -80,7 +83,7 @@ class KatalogController extends Controller
             ->when($request->filled('kategori'), function ($query) use ($request) {
                 $kategoriSlug = $request->input('kategori');
                 $query->whereHas('kategori', function ($q) use ($kategoriSlug) {
-                    $q->where('slug', $kategoriSlug);
+                    $q->where('slug', $kategoriSlug)->where('peruntukan', 'publik');
                 });
             })
             ->when($request->input('tersedia') == '1', function ($query) {

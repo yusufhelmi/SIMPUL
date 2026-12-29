@@ -52,32 +52,125 @@
             border-radius: 16px;
             background-color: var(--simpul-surface);
         }
+
+        .simpul-status-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+
+        .simpul-status-tab {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.48rem 0.95rem;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            text-decoration: none;
+            color: var(--simpul-text-muted);
+            background-color: var(--simpul-surface);
+            border: 1px solid var(--simpul-input-border);
+            transition: all 0.15s ease;
+        }
+
+        .simpul-status-tab:hover {
+            border-color: var(--simpul-primary);
+            color: var(--simpul-primary);
+        }
+
+        .simpul-status-tab.active {
+            background-color: var(--simpul-primary);
+            border-color: var(--simpul-primary);
+            color: #FFFFFF;
+        }
+
+        .simpul-status-tab .badge-count {
+            font-size: 0.7rem;
+            font-weight: 700;
+            padding: 0.12rem 0.48rem;
+            border-radius: 999px;
+            background-color: rgba(67, 36, 6, 0.12);
+            color: var(--simpul-primary);
+            line-height: 1.25;
+        }
+
+        .simpul-status-tab.active .badge-count {
+            background-color: rgba(255, 255, 255, 0.28);
+            color: #FFFFFF;
+        }
     </style>
 @endpush
 
 @section('content')
+    @php
+        $tabs = [
+            'semua' => ['label' => 'Semua', 'count' => $countSemua ?? 0],
+            'publik' => ['label' => 'Alat Publik', 'count' => $countPublik ?? 0],
+            'internal' => ['label' => 'Alat Internal', 'count' => $countInternal ?? 0],
+        ];
+    @endphp
+
     {{-- Header Halaman --}}
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3 mb-4">
         <div>
             <h1 class="simpul-admin-page-title">Master Data Inventaris</h1>
             <p class="simpul-admin-page-subtitle">
-                Kelola daftar seluruh alat sanggar (Tambah, Ubah, Hapus). Perubahan langsung tersinkron ke katalog publik.
+                Kelola daftar alat sewa publik dan peminjaman internal (Tambah, Ubah, Hapus) beserta kategori/paket.
             </p>
         </div>
 
-        <a
-            href="{{ route('super_admin.inventaris.create') }}"
-            class="btn btn-simpul-primary d-inline-flex align-items-center justify-content-center gap-2 text-nowrap px-3"
-        >
-            <i class="bi bi-plus-lg"></i>
-            <span>Tambah Alat</span>
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            <button
+                type="button"
+                class="btn btn-simpul-outline d-inline-flex align-items-center justify-content-center gap-2 text-nowrap px-3"
+                data-bs-toggle="modal"
+                data-bs-target="#kelolaKategoriModal"
+            >
+                <i class="bi bi-tags"></i>
+                <span>Kelola Kategori / Paket</span>
+            </button>
+
+            <a
+                href="{{ route('super_admin.inventaris.create', $peruntukan !== 'semua' ? ['peruntukan' => $peruntukan] : []) }}"
+                class="btn btn-simpul-primary d-inline-flex align-items-center justify-content-center gap-2 text-nowrap px-3"
+            >
+                <i class="bi bi-plus-lg"></i>
+                <span>Tambah Alat</span>
+            </a>
+        </div>
     </div>
 
-    {{-- Bar Pencarian & Filter Kategori --}}
+    {{-- Alert Validasi Kategori --}}
+    @if ($errors->has('nama_kategori') || $errors->has('peruntukan'))
+        <div class="alert alert-danger simpul-alert alert-dismissible fade show mb-3" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i>
+            {{ $errors->first('nama_kategori') ?: $errors->first('peruntukan') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+        </div>
+    @endif
+
+    {{-- Tab Peruntukan + Pencarian & Filter Kategori --}}
     <div class="simpul-admin-table-card p-3 mb-3">
+        <div class="simpul-status-tabs mb-3" role="tablist" aria-label="Filter peruntukan alat">
+            @foreach ($tabs as $key => $tab)
+                <a
+                    href="{{ route('super_admin.inventaris.index', array_filter(['peruntukan' => $key !== 'semua' ? $key : null, 'q' => $search !== '' ? $search : null])) }}"
+                    class="simpul-status-tab {{ $peruntukan === $key ? 'active' : '' }}"
+                >
+                    <span>{{ $tab['label'] }}</span>
+                    @if ($tab['count'] > 0)
+                        <span class="badge-count">{{ $tab['count'] }}</span>
+                    @endif
+                </a>
+            @endforeach
+        </div>
+
         <form method="GET" action="{{ route('super_admin.inventaris.index') }}" class="row g-2 align-items-end">
-            <div class="col-12 col-md-6 col-lg-5">
+            @if ($peruntukan !== 'semua')
+                <input type="hidden" name="peruntukan" value="{{ $peruntukan }}">
+            @endif
+            <div class="col-12 col-md-5 col-lg-5">
                 <label for="q" class="simpul-form-label">Cari Alat</label>
                 <div class="simpul-search-group">
                     <i class="bi bi-search simpul-search-icon"></i>
@@ -93,23 +186,29 @@
             </div>
 
             <div class="col-12 col-md-4 col-lg-4">
-                <label for="kategori_id" class="simpul-form-label">Filter Kategori</label>
+                <label for="kategori_id" class="simpul-form-label">Filter Kategori / Paket</label>
                 <select id="kategori_id" name="kategori_id" class="form-select simpul-form-control">
-                    <option value="">Semua Kategori</option>
+                    <option value="">Semua Kategori / Paket</option>
                     @foreach ($kategoris as $kategori)
-                        <option value="{{ $kategori->id }}" @selected((string) $kategoriId === (string) $kategori->id)>
-                            {{ $kategori->nama_kategori }}
-                        </option>
+                        @if ($peruntukan === 'semua' || $kategori->peruntukan === $peruntukan)
+                            <option value="{{ $kategori->id }}" @selected((string) $kategoriId === (string) $kategori->id)>
+                                {{ $kategori->nama_kategori }} ({{ $kategori->peruntukan === 'internal' ? 'Internal' : 'Publik' }})
+                            </option>
+                        @endif
                     @endforeach
                 </select>
             </div>
 
-            <div class="col-12 col-md-2 col-lg-3 d-flex gap-2">
+            <div class="col-12 col-md-3 col-lg-3 d-flex gap-2">
                 <button type="submit" class="btn btn-simpul-primary flex-grow-1">
                     Terapkan
                 </button>
                 @if ($search !== '' || ($kategoriId !== null && $kategoriId !== ''))
-                    <a href="{{ route('super_admin.inventaris.index') }}" class="btn btn-simpul-outline" title="Reset filter">
+                    <a
+                        href="{{ route('super_admin.inventaris.index', $peruntukan !== 'semua' ? ['peruntukan' => $peruntukan] : []) }}"
+                        class="btn btn-simpul-outline"
+                        title="Reset filter"
+                    >
                         Reset
                     </a>
                 @endif
@@ -124,7 +223,8 @@
                 <thead>
                     <tr>
                         <th>Alat</th>
-                        <th>Kategori</th>
+                        <th>Peruntukan</th>
+                        <th>Kategori / Paket</th>
                         <th>Harga Sewa</th>
                         <th>Stok Tersedia</th>
                         <th>Kondisi</th>
@@ -140,6 +240,7 @@
                                 'rusak' => ['label' => 'Rusak', 'class' => 'simpul-admin-badge--rusak'],
                                 default => ['label' => ucfirst(str_replace('_', ' ', (string) $alat->kondisi)), 'class' => 'simpul-admin-badge--muted'],
                             };
+                            $satuanLabel = $alat->satuan ?: 'unit';
                         @endphp
                         <tr>
                             <td>
@@ -157,13 +258,26 @@
                                     </div>
                                 </div>
                             </td>
+                            <td>
+                                @if ($alat->peruntukan === 'internal')
+                                    <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Internal</span>
+                                @else
+                                    <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Publik</span>
+                                @endif
+                            </td>
                             <td>{{ $alat->kategori?->nama_kategori ?? '-' }}</td>
-                            <td class="fw-medium text-nowrap">
-                                Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}
+                            <td class="text-nowrap">
+                                @if ($alat->peruntukan === 'internal')
+                                    <span class="small" style="color: var(--simpul-text-muted);">—</span>
+                                @elseif ($alat->tarif_harian === null || (float) $alat->tarif_harian <= 0)
+                                    <span class="simpul-admin-badge simpul-admin-badge--muted">Tarif belum ditentukan</span>
+                                @else
+                                    <span class="fw-medium">Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}</span>
+                                @endif
                             </td>
                             <td class="text-nowrap">
                                 <span class="{{ $alat->stok_tersedia <= 0 ? 'fw-semibold text-danger' : '' }}">
-                                    {{ $alat->stok_tersedia }} unit
+                                    {{ $alat->stok_tersedia }} {{ $satuanLabel }}
                                 </span>
                             </td>
                             <td>
@@ -194,13 +308,13 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center py-5">
+                            <td colspan="7" class="text-center py-5">
                                 <div class="simpul-empty-icon mx-auto">
                                     <i class="bi bi-box-seam"></i>
                                 </div>
                                 <h2 class="h6 fw-bold mb-1" style="color: var(--simpul-text);">Belum ada data peralatan</h2>
                                 <p class="small mb-3" style="color: var(--simpul-text-muted);">
-                                    @if ($search !== '' || ($kategoriId !== null && $kategoriId !== ''))
+                                    @if ($search !== '' || ($kategoriId !== null && $kategoriId !== '') || $peruntukan !== 'semua')
                                         Tidak ditemukan peralatan yang sesuai dengan pencarian atau filter Anda.
                                     @else
                                         Tambahkan peralatan pertama Anda agar tampil di katalog inventaris.
@@ -226,7 +340,7 @@
         @endif
     </div>
 
-    {{-- Modal Konfirmasi Hapus --}}
+    {{-- Modal Konfirmasi Hapus Alat --}}
     <div class="modal fade" id="hapusAlatModal" tabindex="-1" aria-labelledby="hapusAlatModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <div class="modal-content simpul-modal-content">
@@ -259,24 +373,155 @@
             </div>
         </div>
     </div>
+
+    {{-- Modal Kelola Kategori / Paket --}}
+    <div class="modal fade" id="kelolaKategoriModal" tabindex="-1" aria-labelledby="kelolaKategoriModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content simpul-modal-content" style="max-height: min(90dvh, calc(100vh - 2rem));">
+                <div class="modal-header border-bottom flex-shrink-0" style="background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-border) !important;">
+                    <div>
+                        <h2 class="modal-title fs-5 fw-bold mb-0" id="kelolaKategoriModalLabel" style="color: var(--simpul-text);">
+                            Kelola Kategori / Paket
+                        </h2>
+                        <div class="small" style="color: var(--simpul-text-muted);">
+                            Pisahkan kategori sewa publik dan paket alat peminjaman internal (contoh: Paket A, Paket B, Paket C).
+                        </div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+
+                <div class="modal-body p-4" style="overflow-y: auto;">
+                    {{-- Form Tambah Kategori / Paket Baru --}}
+                    <form method="POST" action="{{ route('super_admin.inventaris.kategori.store') }}" class="rounded-3 p-3 mb-4" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                        @csrf
+                        <h3 class="h6 fw-bold mb-3" style="color: var(--simpul-text);">Tambah Kategori / Paket Baru</h3>
+                        <div class="row g-2 align-items-end">
+                            <div class="col-12 col-md-5">
+                                <label for="katNamaBaru" class="simpul-form-label small mb-1">Nama Kategori / Paket</label>
+                                <input
+                                    type="text"
+                                    id="katNamaBaru"
+                                    name="nama_kategori"
+                                    class="form-control simpul-form-control"
+                                    placeholder="Contoh: Paket A - Pionering"
+                                    required
+                                >
+                            </div>
+                            <div class="col-12 col-md-4">
+                                <label for="katPeruntukanBaru" class="simpul-form-label small mb-1">Peruntukan</label>
+                                <select id="katPeruntukanBaru" name="peruntukan" class="form-select simpul-form-control" required>
+                                    <option value="publik">Publik</option>
+                                    <option value="internal">Internal</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-md-3 d-grid">
+                                <button type="submit" class="btn btn-simpul-primary">
+                                    <i class="bi bi-plus-lg me-1"></i> Tambah
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    {{-- Daftar Kategori / Paket --}}
+                    <div class="table-responsive">
+                        <table class="table simpul-admin-table align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Nama Kategori / Paket</th>
+                                    <th>Peruntukan</th>
+                                    <th class="text-center">Alat</th>
+                                    <th class="text-end">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse ($kategoris as $kat)
+                                    <tr>
+                                        <td>
+                                            <form method="POST" action="{{ route('super_admin.inventaris.kategori.update', $kat) }}" class="d-flex flex-column flex-sm-row gap-2 align-items-sm-center" id="formEditKat-{{ $kat->id }}">
+                                                @csrf
+                                                @method('PUT')
+                                                <input
+                                                    type="text"
+                                                    name="nama_kategori"
+                                                    value="{{ $kat->nama_kategori }}"
+                                                    class="form-control simpul-form-control py-1 px-2"
+                                                    style="min-width: 170px;"
+                                                    required
+                                                >
+                                                <select name="peruntukan" class="form-select simpul-form-control py-1 px-2" style="width: auto;">
+                                                    <option value="publik" @selected($kat->peruntukan === 'publik')>Publik</option>
+                                                    <option value="internal" @selected($kat->peruntukan === 'internal')>Internal</option>
+                                                </select>
+                                            </form>
+                                        </td>
+                                        <td>
+                                            @if ($kat->peruntukan === 'internal')
+                                                <span class="simpul-admin-badge simpul-admin-badge--dipinjam">Internal</span>
+                                            @else
+                                                <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">Publik</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-center">{{ $kat->peralatans_count }}</td>
+                                        <td class="text-end text-nowrap">
+                                            <div class="d-inline-flex align-items-center gap-2">
+                                                <button type="submit" form="formEditKat-{{ $kat->id }}" class="btn btn-sm btn-simpul-primary py-1 px-2">
+                                                    Simpan
+                                                </button>
+                                                <form
+                                                    method="POST"
+                                                    action="{{ route('super_admin.inventaris.kategori.destroy', $kat) }}"
+                                                    class="m-0 d-inline"
+                                                    onsubmit="return confirm('Hapus kategori {{ addslashes($kat->nama_kategori) }}?');"
+                                                >
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-1 px-2" title="Hapus kategori">
+                                                        <i class="bi bi-trash3"></i>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="4" class="text-center py-4 small" style="color: var(--simpul-text-muted);">
+                                            Belum ada kategori / paket.
+                                        </td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top flex-shrink-0" style="border-color: var(--simpul-callout-border) !important;">
+                    <button type="button" class="btn btn-simpul-outline" data-bs-dismiss="modal">Tutup</button>
+                </div>
+            </div>
+        </div>
+    </div>
 @endsection
 
 @push('scripts')
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const modalEl = document.getElementById('hapusAlatModal');
-            if (!modalEl) return;
+            if (modalEl) {
+                modalEl.addEventListener('show.bs.modal', function (event) {
+                    const trigger = event.relatedTarget;
+                    if (!trigger) return;
 
-            modalEl.addEventListener('show.bs.modal', function (event) {
-                const trigger = event.relatedTarget;
-                if (!trigger) return;
+                    document.getElementById('hapusAlatForm').setAttribute('action', trigger.getAttribute('data-action') || '');
+                    document.getElementById('hapusAlatNama').textContent = trigger.getAttribute('data-nama') || '-';
+                });
+            }
 
-                const action = trigger.getAttribute('data-action') || '';
-                const nama = trigger.getAttribute('data-nama') || '-';
-
-                document.getElementById('hapusAlatForm').setAttribute('action', action);
-                document.getElementById('hapusAlatNama').textContent = nama;
-            });
+            @if ($errors->has('nama_kategori') || $errors->has('peruntukan'))
+                const katModalEl = document.getElementById('kelolaKategoriModal');
+                if (katModalEl && typeof bootstrap !== 'undefined') {
+                    new bootstrap.Modal(katModalEl).show();
+                }
+            @endif
         });
     </script>
 @endpush

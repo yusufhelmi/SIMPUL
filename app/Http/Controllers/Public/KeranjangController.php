@@ -27,7 +27,10 @@ class KeranjangController extends Controller
                 return true;
             }
 
-            return $item->peralatan->kondisi === 'rusak'
+            return $item->peralatan->peruntukan !== 'publik'
+                || $item->peralatan->tarif_harian === null
+                || (float) $item->peralatan->tarif_harian <= 0
+                || $item->peralatan->kondisi === 'rusak'
                 || $item->peralatan->stok_tersedia <= 0
                 || $item->jumlah > $item->peralatan->stok_tersedia;
         });
@@ -65,6 +68,14 @@ class KeranjangController extends Controller
         ]);
 
         $peralatan = Peralatan::findOrFail($validated['peralatan_id']);
+
+        if ($peralatan->peruntukan !== 'publik') {
+            return back()->with('error', 'Alat ini tidak tersedia untuk penyewaan publik.');
+        }
+
+        if ($peralatan->tarif_harian === null || (float) $peralatan->tarif_harian <= 0) {
+            return back()->with('error', 'Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.');
+        }
 
         if ($peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia <= 0) {
             return back()->with('error', 'Jumlah unit melebihi stok yang tersedia');
@@ -115,7 +126,15 @@ class KeranjangController extends Controller
 
         $keranjang->load('peralatan');
 
-        if (! $keranjang->peralatan || $keranjang->peralatan->kondisi === 'rusak' || $validated['jumlah'] > $keranjang->peralatan->stok_tersedia) {
+        if (! $keranjang->peralatan || $keranjang->peralatan->peruntukan !== 'publik') {
+            return back()->with('error', 'Alat ini tidak tersedia untuk penyewaan publik.');
+        }
+
+        if ($keranjang->peralatan->tarif_harian === null || (float) $keranjang->peralatan->tarif_harian <= 0) {
+            return back()->with('error', 'Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.');
+        }
+
+        if ($keranjang->peralatan->kondisi === 'rusak' || $validated['jumlah'] > $keranjang->peralatan->stok_tersedia) {
             return back()->with('error', 'Jumlah unit melebihi stok yang tersedia');
         }
 

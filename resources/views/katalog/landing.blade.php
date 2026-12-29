@@ -154,6 +154,8 @@
                             ? route('public.katalog.show', $item->slug)
                             : route('katalog.guest.show', $item->slug);
                         $isAvailable = $item->stok_tersedia > 0;
+                        $hasTarif = $item->tarif_harian !== null && (float) $item->tarif_harian > 0;
+                        $satuanLabel = $item->satuan ?: 'unit';
                     @endphp
                     <div class="col-12 col-md-6 col-lg-4">
                         <article class="simpul-equipment-card">
@@ -174,7 +176,7 @@
                                     </span>
                                     @if ($isAvailable)
                                         <span class="simpul-stock-badge simpul-stock-badge--available">
-                                            Tersedia: {{ $item->stok_tersedia }}
+                                            Tersedia: {{ $item->stok_tersedia }} {{ $satuanLabel }}
                                         </span>
                                     @else
                                         <span class="simpul-stock-badge simpul-stock-badge--empty">
@@ -195,13 +197,21 @@
 
                                 <div class="simpul-equipment-footer d-flex justify-content-between align-items-center gap-2">
                                     <div>
-                                        <div class="simpul-price-value">Rp {{ number_format($item->tarif_harian, 0, ',', '.') }}</div>
-                                        <div class="simpul-price-unit">per hari</div>
+                                        @if ($hasTarif)
+                                            <div class="simpul-price-value">Rp {{ number_format((float) $item->tarif_harian, 0, ',', '.') }}</div>
+                                            <div class="simpul-price-unit">per {{ $satuanLabel }} / hari</div>
+                                        @else
+                                            <div class="small fw-semibold" style="color: var(--simpul-text-muted);">Tarif Belum Ditentukan</div>
+                                        @endif
                                     </div>
 
                                     @if (! $isAvailable)
                                         <button type="button" class="btn btn-simpul-disabled px-3 py-2" disabled>
                                             Stok Habis
+                                        </button>
+                                    @elseif (! $hasTarif)
+                                        <button type="button" class="btn btn-simpul-disabled px-3 py-2" disabled>
+                                            Belum Tersedia
                                         </button>
                                     @elseif (Auth::check() && Auth::user()->isPublic())
                                         <form method="POST" action="{{ route('public.keranjang.store') }}">

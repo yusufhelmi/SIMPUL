@@ -28,17 +28,23 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
         if ($this->jenisLaporan === 'inventaris') {
             return $this->rows->values()->map(function ($alat, int $index) {
                 $terpakai = max(0, (int) $alat->stok_total - (int) $alat->stok_tersedia);
+                $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
+                $tarifCell = $isInternal
+                    ? '-'
+                    : (($alat->tarif_harian !== null && (float) $alat->tarif_harian > 0) ? (float) $alat->tarif_harian : 'Belum ditentukan');
 
                 return [
                     $index + 1,
                     $this->sanitizeCell($alat->kode_alat),
                     $this->sanitizeCell($alat->nama_alat),
+                    $isInternal ? 'Internal' : 'Publik',
                     $this->sanitizeCell($alat->kategori?->nama_kategori ?? '-'),
                     $this->sanitizeCell(ucfirst(str_replace('_', ' ', (string) $alat->kondisi))),
-                    (float) $alat->tarif_harian,
+                    $tarifCell,
                     (int) $alat->stok_total,
                     (int) $alat->stok_tersedia,
                     $terpakai,
+                    $this->sanitizeCell($alat->satuan ?: 'unit'),
                 ];
             });
         }
@@ -96,12 +102,14 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 'No',
                 'Kode Alat',
                 'Nama Alat',
-                'Kategori',
+                'Peruntukan',
+                'Kategori / Paket',
                 'Kondisi',
                 'Tarif Harian (Rp)',
                 'Stok Total',
                 'Stok Tersedia',
                 'Unit Keluar / Terpakai',
+                'Satuan',
             ];
         }
 

@@ -18,8 +18,25 @@ class Kategori extends Model
     protected $fillable = [
         'nama_kategori',
         'slug',
+        'peruntukan',
         'deskripsi',
     ];
+
+    /**
+     * Scope kategori untuk alat sewa publik.
+     */
+    public function scopePublik($query)
+    {
+        return $query->where('peruntukan', 'publik');
+    }
+
+    /**
+     * Scope kategori/paket untuk alat peminjaman internal.
+     */
+    public function scopeInternal($query)
+    {
+        return $query->where('peruntukan', 'internal');
+    }
 
     /**
      * Get the equipment items belonging to this category.

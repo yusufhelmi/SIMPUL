@@ -6,6 +6,7 @@
     @php
         $isAvailable = $peralatan->stok_tersedia > 0 && $peralatan->kondisi !== 'rusak';
         $maxStok = max(1, (int) $peralatan->stok_tersedia);
+        $satuanLabel = $peralatan->satuan ?: 'unit';
     @endphp
 
     {{-- Baris Atas: Kembali & Ikon Keranjang --}}
@@ -52,7 +53,7 @@
 
                     @if ($isAvailable)
                         <span class="simpul-admin-badge simpul-admin-badge--dikembalikan">
-                            Tersedia: {{ $peralatan->stok_tersedia }} unit
+                            Tersedia: {{ $peralatan->stok_tersedia }} {{ $satuanLabel }}
                         </span>
                     @elseif ($peralatan->sedang_dipinjam_internal ?? false)
                         <span class="simpul-admin-badge simpul-admin-badge--dipinjam">
@@ -60,7 +61,7 @@
                         </span>
                     @else
                         <span class="simpul-admin-badge simpul-admin-badge--rusak">
-                            Stok: 0 unit
+                            Stok: 0 {{ $satuanLabel }}
                         </span>
                     @endif
                 </div>
@@ -82,7 +83,7 @@
                         <div class="small fw-bold" style="color: var(--simpul-text);">Jumlah Unit Dipinjam</div>
                         <div class="text-muted" style="font-size: 0.78rem;">
                             @if ($isAvailable)
-                                Maksimal {{ $peralatan->stok_tersedia }} unit tersedia
+                                Maksimal {{ $peralatan->stok_tersedia }} {{ $satuanLabel }} tersedia
                             @else
                                 Tidak ada unit tersedia saat ini
                             @endif

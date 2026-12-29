@@ -20,6 +20,7 @@ class Peralatan extends Model
      */
     protected $fillable = [
         'kategori_id',
+        'peruntukan',
         'kode_alat',
         'nama_alat',
         'slug',
@@ -27,6 +28,7 @@ class Peralatan extends Model
         'spesifikasi',
         'stok_total',
         'stok_tersedia',
+        'satuan',
         'tarif_harian',
         'kondisi',
         'gambar',
@@ -55,6 +57,22 @@ class Peralatan extends Model
             'stok_tersedia' => 'integer',
             'tarif_harian' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Scope peralatan khusus sewa publik.
+     */
+    public function scopePublik($query)
+    {
+        return $query->where('peruntukan', 'publik');
+    }
+
+    /**
+     * Scope peralatan khusus peminjaman internal.
+     */
+    public function scopeInternal($query)
+    {
+        return $query->where('peruntukan', 'internal');
     }
 
     /**
