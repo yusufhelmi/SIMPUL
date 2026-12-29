@@ -138,6 +138,7 @@ Route::middleware('auth')->group(function () {
             Route::patch('/verifikasi/{penyewaan}/setujui', [VerifikasiTransaksiController::class, 'approve'])->name('verifikasi.approve');
             Route::patch('/verifikasi/{penyewaan}/tolak', [VerifikasiTransaksiController::class, 'reject'])->name('verifikasi.reject');
             Route::patch('/verifikasi/{penyewaan}/selesai', [VerifikasiTransaksiController::class, 'complete'])->name('verifikasi.complete');
+            Route::patch('/verifikasi/{penyewaan}/denda', [VerifikasiTransaksiController::class, 'updateDenda'])->name('verifikasi.denda.update');
 
             Route::get('/rekapitulasi', [RekapitulasiController::class, 'index'])->name('rekapitulasi.index');
             Route::get('/rekapitulasi/export/pdf', [RekapitulasiController::class, 'exportPdf'])->name('rekapitulasi.export.pdf');
@@ -159,12 +160,12 @@ Route::middleware('auth')->group(function () {
         });
 });
 
-// Route::get('/setup-migrasi-sementara', function () {
-//     \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-//     $hasilMigrate = \Illuminate\Support\Facades\Artisan::output();
+Route::get('/setup-migrasi-sementara', function () {
+    \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+    $hasilMigrate = \Illuminate\Support\Facades\Artisan::output();
 
-//     \Illuminate\Support\Facades\Artisan::call('optimize:clear');
-//     $hasilClear = \Illuminate\Support\Facades\Artisan::output();
+    \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+    $hasilClear = \Illuminate\Support\Facades\Artisan::output();
 
-//     return '<pre>' . e("=== MIGRATE ===\n" . $hasilMigrate . "\n=== CLEAR CACHE ===\n" . $hasilClear) . '</pre>';
-// });
+    return '<pre>' . e("=== MIGRATE ===\n" . $hasilMigrate . "\n=== CLEAR CACHE ===\n" . $hasilClear) . '</pre>';
+});

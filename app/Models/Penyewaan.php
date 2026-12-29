@@ -26,6 +26,9 @@ class Penyewaan extends Model
         'catatan_penyewa',
         'total_biaya',
         'denda',
+        'denda_keterlambatan',
+        'denda_kerusakan',
+        'catatan_denda',
         'status',
         'alasan_penolakan',
         'verified_by',
@@ -46,6 +49,8 @@ class Penyewaan extends Model
             'durasi_hari' => 'integer',
             'total_biaya' => 'decimal:2',
             'denda' => 'decimal:2',
+            'denda_keterlambatan' => 'decimal:2',
+            'denda_kerusakan' => 'decimal:2',
             'verified_at' => 'datetime',
             'tanggal_kembali_aktual' => 'date',
         ];
@@ -73,6 +78,24 @@ class Penyewaan extends Model
     public function detailPenyewaans(): HasMany
     {
         return $this->hasMany(DetailPenyewaan::class);
+    }
+
+    /**
+     * Total denda gabungan (tersinkron dengan kolom denda).
+     */
+    public function getTotalDendaAttribute(): float
+    {
+        $rincian = (float) ($this->denda_keterlambatan ?? 0) + (float) ($this->denda_kerusakan ?? 0);
+
+        return $rincian > 0 ? $rincian : (float) ($this->denda ?? 0);
+    }
+
+    /**
+     * Total keseluruhan transaksi (biaya sewa + total denda).
+     */
+    public function getTotalKeseluruhanAttribute(): float
+    {
+        return (float) ($this->total_biaya ?? 0) + $this->total_denda;
     }
 
     /**

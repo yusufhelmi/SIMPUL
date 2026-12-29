@@ -72,10 +72,18 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
         }
 
         // penyewaan publik
-        return $this->rows->values()->map(function ($sewa, int $index) {
+        $statusPemasukanSah = $this->summary['status_pemasukan_sah'] ?? ['disetujui', 'berjalan', 'selesai'];
+
+        return $this->rows->values()->map(function ($sewa, int $index) use ($statusPemasukanSah) {
             $items = $sewa->detailPenyewaans
                 ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                 ->implode(', ');
+
+            $isPemasukanSah = in_array((string) $sewa->status, $statusPemasukanSah, true);
+            $nominalPengajuan = (float) ($sewa->total_biaya ?? 0);
+            $nominalEfektif = $isPemasukanSah ? $nominalPengajuan : 0.0;
+            $dendaEfektif = $isPemasukanSah ? (float) ($sewa->denda ?? 0) : 0.0;
+            $totalKeseluruhan = $nominalEfektif + $dendaEfektif;
 
             return [
                 $index + 1,
@@ -84,10 +92,13 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 $this->sanitizeCell($items !== '' ? $items : '-'),
                 $this->sanitizeCell($sewa->tanggal_mulai?->format('Y-m-d') ?? '-'),
                 $this->sanitizeCell($sewa->tanggal_selesai?->format('Y-m-d') ?? '-'),
-                (int) $sewa->durasi_hari,
+                (int) ($sewa->durasi_hari ?? 0),
                 $this->sanitizeCell(ucfirst(str_replace('_', ' ', (string) $sewa->status))),
-                (float) $sewa->total_biaya,
-                (float) $sewa->denda,
+                $nominalPengajuan,
+                $nominalEfektif,
+                $dendaEfektif,
+                $this->sanitizeCell($isPemasukanSah ? ($sewa->catatan_denda ?? '-') : '-'),
+                $totalKeseluruhan,
             ];
         });
     }
@@ -136,8 +147,11 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
             'Tanggal Selesai',
             'Durasi (Hari)',
             'Status',
-            'Total Biaya (Rp)',
+            'Nominal Pengajuan (Rp)',
+            'Total Biaya Efektif (Rp)',
             'Denda (Rp)',
+            'Catatan Denda',
+            'Total Keseluruhan (Rp)',
         ];
     }
 

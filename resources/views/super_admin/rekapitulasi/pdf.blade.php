@@ -163,7 +163,12 @@
             <strong>Ringkasan:</strong>
             Total Transaksi: {{ $summary['total_transaksi'] ?? 0 }} |
             Total Nilai Sewa: Rp {{ number_format((float) ($summary['total_nilai'] ?? 0), 0, ',', '.') }} |
-            Total Denda: Rp {{ number_format((float) ($summary['total_denda'] ?? 0), 0, ',', '.') }}
+            Total Denda: Rp {{ number_format((float) ($summary['total_denda'] ?? 0), 0, ',', '.') }} |
+            Total Pemasukan Keseluruhan: Rp {{ number_format((float) ($summary['total_keseluruhan'] ?? ((float) ($summary['total_nilai'] ?? 0) + (float) ($summary['total_denda'] ?? 0))), 0, ',', '.') }}
+            <br>
+            <span style="font-size: 8px; color: #6E5D53;">
+                * Total pemasukan &amp; denda hanya menghitung transaksi berstatus Disetujui, Sedang Disewa, dan Selesai. Transaksi Menunggu Verifikasi, Ditolak, dan Dibatalkan dihitung Rp 0.
+            </span>
         @endif
     </div>
 
@@ -259,30 +264,75 @@
                     <th>Penyewa</th>
                     <th>Periode Sewa</th>
                     <th>Status</th>
-                    <th class="text-right">Total</th>
+                    <th class="text-right">Biaya Sewa</th>
+                    <th class="text-right">Denda</th>
                 </tr>
             </thead>
             <tbody>
+                @php
+                    $statusPemasukanSah = $summary['status_pemasukan_sah'] ?? ['disetujui', 'berjalan', 'selesai'];
+                @endphp
                 @forelse ($rows as $index => $sewa)
+                    @php
+                        $isPemasukanSah = in_array((string) $sewa->status, $statusPemasukanSah, true);
+                        $nominalPengajuan = (float) ($sewa->total_biaya ?? 0);
+                        $dendaNominal = $isPemasukanSah ? (float) ($sewa->denda ?? 0) : 0.0;
+                    @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
                         <td>#{{ $sewa->kode_transaksi }}</td>
                         <td>{{ $sewa->user?->name ?? '-' }}</td>
                         <td>{{ $sewa->tanggal_mulai?->format('Y-m-d') }} s.d. {{ $sewa->tanggal_selesai?->format('Y-m-d') }}</td>
                         <td>{{ ucfirst(str_replace('_', ' ', (string) $sewa->status)) }}</td>
-                        <td class="text-right">Rp {{ number_format((float) $sewa->total_biaya, 0, ',', '.') }}</td>
+                        <td class="text-right">
+                            @if ($isPemasukanSah)
+                                Rp {{ number_format($nominalPengajuan, 0, ',', '.') }}
+                            @else
+                                Rp 0
+                                @if ($nominalPengajuan > 0)
+                                    <br>
+                                    <span style="font-size: 7.5px; color: #9D8F87; text-decoration: line-through;">
+                                        Rp {{ number_format($nominalPengajuan, 0, ',', '.') }}
+                                    </span>
+                                @endif
+                            @endif
+                        </td>
+                        <td class="text-right">
+                            @if ($isPemasukanSah && $dendaNominal > 0)
+                                Rp {{ number_format($dendaNominal, 0, ',', '.') }}
+                                @if (! empty($sewa->catatan_denda))
+                                    <br>
+                                    <span style="font-size: 7.5px; color: #6E5D53;">{{ $sewa->catatan_denda }}</span>
+                                @endif
+                            @else
+                                Rp 0
+                            @endif
+                        </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="text-center">Data rekapitulasi tidak ditemukan</td>
+                        <td colspan="7" class="text-center">Data rekapitulasi tidak ditemukan</td>
                     </tr>
                 @endforelse
             </tbody>
             @if ($rows->isNotEmpty())
+                @php
+                    $totalNilaiSewa = (float) ($summary['total_nilai'] ?? 0);
+                    $totalDendaPeriode = (float) ($summary['total_denda'] ?? 0);
+                    $totalKeseluruhanPeriode = (float) ($summary['total_keseluruhan'] ?? ($totalNilaiSewa + $totalDendaPeriode));
+                @endphp
                 <tfoot>
                     <tr>
-                        <td colspan="5">Total Nilai Transaksi Periode Ini</td>
-                        <td class="text-right">Rp {{ number_format((float) ($summary['total_nilai'] ?? 0), 0, ',', '.') }}</td>
+                        <td colspan="6">Total Nilai Sewa</td>
+                        <td class="text-right">Rp {{ number_format($totalNilaiSewa, 0, ',', '.') }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="6">Total Denda</td>
+                        <td class="text-right">Rp {{ number_format($totalDendaPeriode, 0, ',', '.') }}</td>
+                    </tr>
+                    <tr>
+                        <td colspan="6">Total Pemasukan Keseluruhan (Sewa + Denda)</td>
+                        <td class="text-right">Rp {{ number_format($totalKeseluruhanPeriode, 0, ',', '.') }}</td>
                     </tr>
                 </tfoot>
             @endif

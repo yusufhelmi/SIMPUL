@@ -147,7 +147,10 @@
                                     </div>
                                     @if ((float) $item->denda > 0)
                                         <div class="text-danger fw-semibold" style="font-size: 0.74rem;">
-                                            Denda: Rp {{ number_format($item->denda, 0, ',', '.') }}
+                                            + Denda: Rp {{ number_format($item->denda, 0, ',', '.') }}
+                                        </div>
+                                        <div class="text-muted" style="font-size: 0.72rem;">
+                                            Total: Rp {{ number_format((float) $item->total_biaya + (float) $item->denda, 0, ',', '.') }}
                                         </div>
                                     @endif
                                 </td>
@@ -207,7 +210,10 @@
                             </div>
                             @if ((float) $item->denda > 0)
                                 <div class="text-danger fw-semibold" style="font-size: 0.72rem;">
-                                    Denda: Rp {{ number_format($item->denda, 0, ',', '.') }}
+                                    + Denda: Rp {{ number_format($item->denda, 0, ',', '.') }}
+                                </div>
+                                <div class="text-muted" style="font-size: 0.7rem;">
+                                    Total: Rp {{ number_format((float) $item->total_biaya + (float) $item->denda, 0, ',', '.') }}
                                 </div>
                             @endif
                         </div>

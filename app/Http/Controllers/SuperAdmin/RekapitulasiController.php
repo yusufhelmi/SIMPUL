@@ -20,6 +20,14 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 class RekapitulasiController extends Controller
 {
     /**
+     * Daftar status penyewaan publik yang sah dihitung sebagai pemasukan bersih.
+     * Status selain ini (menunggu_verifikasi, ditolak, dibatalkan) dihitung Rp 0.
+     *
+     * @var list<string>
+     */
+    public const STATUS_PEMASUKAN_SAH = ['disetujui', 'berjalan', 'selesai'];
+
+    /**
      * Daftar label jenis laporan yang didukung.
      *
      * @var array<string, string>
@@ -306,14 +314,19 @@ class RekapitulasiController extends Controller
             ->get();
 
         $statusCounts = $rows->countBy('status')->all();
+        $pemasukanRows = $rows->whereIn('status', self::STATUS_PEMASUKAN_SAH);
+        $totalNilai = (float) $pemasukanRows->sum(fn ($item) => (float) ($item->total_biaya ?? 0));
+        $totalDenda = (float) $pemasukanRows->sum(fn ($item) => (float) ($item->denda ?? 0));
 
         return [
             'rows' => $rows,
             'summary' => [
                 'total_transaksi' => $rows->count(),
-                'total_nilai' => (float) $rows->sum('total_biaya'),
-                'total_denda' => (float) $rows->sum('denda'),
+                'total_nilai' => $totalNilai,
+                'total_denda' => $totalDenda,
+                'total_keseluruhan' => $totalNilai + $totalDenda,
                 'status_counts' => $statusCounts,
+                'status_pemasukan_sah' => self::STATUS_PEMASUKAN_SAH,
             ],
         ];
     }

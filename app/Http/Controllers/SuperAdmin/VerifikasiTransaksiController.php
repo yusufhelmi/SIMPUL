@@ -216,11 +216,13 @@ class VerifikasiTransaksiController extends Controller
     }
 
     /**
-     * Menyelesaikan transaksi penyewaan aktif dan mengembalikan stok secara atomik.
+     * Menyelesaikan transaksi penyewaan aktif, mengembalikan stok secara atomik, dan menyimpan denda manual opsional.
      */
     public function complete(Request $request, Penyewaan $penyewaan): RedirectResponse
     {
-        $result = DB::transaction(function () use ($penyewaan) {
+        $denda = $this->validateDenda($request);
+
+        $result = DB::transaction(function () use ($penyewaan, $denda) {
             $lockedPenyewaan = Penyewaan::whereKey($penyewaan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -243,7 +245,8 @@ class VerifikasiTransaksiController extends Controller
             $sortedIds = array_keys($qtyByPeralatan);
 
             if (! empty($sortedIds)) {
-                $peralatans = Peralatan::whereIn('id', $sortedIds)
+                $peralatans = Peralatan::withTrashed()
+                    ->whereIn('id', $sortedIds)
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get()
@@ -260,6 +263,10 @@ class VerifikasiTransaksiController extends Controller
             $lockedPenyewaan->update([
                 'status' => 'selesai',
                 'tanggal_kembali_aktual' => now()->toDateString(),
+                'denda_keterlambatan' => $denda['denda_keterlambatan'],
+                'denda_kerusakan' => $denda['denda_kerusakan'],
+                'denda' => $denda['total_denda'],
+                'catatan_denda' => $denda['catatan_denda'],
             ]);
 
             return 'completed';
@@ -271,8 +278,87 @@ class VerifikasiTransaksiController extends Controller
                 ->with('error', 'Transaksi ini tidak dalam status disetujui atau sudah diselesaikan sebelumnya.');
         }
 
+        $message = 'Transaksi penyewaan telah selesai dan stok diperbarui';
+        if ($denda['total_denda'] > 0 && $denda['catatan_denda'] === null) {
+            $message .= '. Disarankan mengisi catatan denda agar penyewa memahami dasar nominal tersebut.';
+        }
+
         return redirect()
             ->route('super_admin.verifikasi.show', $penyewaan)
-            ->with('success', 'Transaksi penyewaan telah selesai dan stok diperbarui');
+            ->with('success', $message);
+    }
+
+    /**
+     * Atur / ubah denda manual pada transaksi yang sudah berstatus Selesai.
+     */
+    public function updateDenda(Request $request, Penyewaan $penyewaan): RedirectResponse
+    {
+        $denda = $this->validateDenda($request);
+
+        $result = DB::transaction(function () use ($penyewaan, $denda) {
+            $lockedPenyewaan = Penyewaan::whereKey($penyewaan->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedPenyewaan->status !== 'selesai') {
+                return 'invalid_status';
+            }
+
+            $lockedPenyewaan->update([
+                'denda_keterlambatan' => $denda['denda_keterlambatan'],
+                'denda_kerusakan' => $denda['denda_kerusakan'],
+                'denda' => $denda['total_denda'],
+                'catatan_denda' => $denda['catatan_denda'],
+            ]);
+
+            return 'updated';
+        });
+
+        if ($result === 'invalid_status') {
+            return redirect()
+                ->route('super_admin.verifikasi.show', $penyewaan)
+                ->with('error', 'Denda hanya dapat diatur pada transaksi yang sudah berstatus Selesai.');
+        }
+
+        $message = 'Data denda transaksi berhasil diperbarui.';
+        if ($denda['total_denda'] > 0 && $denda['catatan_denda'] === null) {
+            $message .= ' Disarankan mengisi catatan denda agar penyewa memahami dasar nominal tersebut.';
+        }
+
+        return redirect()
+            ->route('super_admin.verifikasi.show', $penyewaan)
+            ->with('success', $message);
+    }
+
+    /**
+     * Validasi dan normalisasi input denda manual sewa publik.
+     *
+     * @return array{denda_keterlambatan: float, denda_kerusakan: float, total_denda: float, catatan_denda: ?string}
+     */
+    private function validateDenda(Request $request): array
+    {
+        $validated = $request->validate([
+            'denda_keterlambatan' => ['nullable', 'numeric', 'min:0'],
+            'denda_kerusakan' => ['nullable', 'numeric', 'min:0'],
+            'catatan_denda' => ['nullable', 'string', 'max:500'],
+        ], [
+            'denda_keterlambatan.numeric' => 'Denda keterlambatan harus berupa angka.',
+            'denda_keterlambatan.min' => 'Denda keterlambatan tidak boleh kurang dari 0.',
+            'denda_kerusakan.numeric' => 'Denda kerusakan / hilang harus berupa angka.',
+            'denda_kerusakan.min' => 'Denda kerusakan / hilang tidak boleh kurang dari 0.',
+            'catatan_denda.string' => 'Catatan denda harus berupa teks.',
+            'catatan_denda.max' => 'Catatan denda maksimal 500 karakter.',
+        ]);
+
+        $terlambat = (float) ($validated['denda_keterlambatan'] ?? 0);
+        $kerusakan = (float) ($validated['denda_kerusakan'] ?? 0);
+        $catatanRaw = trim((string) ($validated['catatan_denda'] ?? ''));
+
+        return [
+            'denda_keterlambatan' => $terlambat,
+            'denda_kerusakan' => $kerusakan,
+            'total_denda' => $terlambat + $kerusakan,
+            'catatan_denda' => $catatanRaw !== '' ? $catatanRaw : null,
+        ];
     }
 }

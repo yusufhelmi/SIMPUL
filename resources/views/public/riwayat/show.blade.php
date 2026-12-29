@@ -93,11 +93,33 @@
         @endif
 
         @if ((float) $penyewaan->denda > 0)
+            @php
+                $dendaTerlambat = (float) ($penyewaan->denda_keterlambatan ?? 0);
+                $dendaRusak = (float) ($penyewaan->denda_kerusakan ?? 0);
+            @endphp
             <div class="alert alert-danger simpul-alert mt-3 mb-0" role="alert">
-                <div class="fw-bold">
+                <div class="fw-bold mb-1">
                     <i class="bi bi-exclamation-triangle-fill me-1"></i>
-                    Terdapat Denda Keterlambatan / Kerusakan: Rp {{ number_format($penyewaan->denda, 0, ',', '.') }}
+                    Terdapat Denda: Rp {{ number_format((float) $penyewaan->denda, 0, ',', '.') }}
                 </div>
+                @if ($dendaTerlambat > 0 || $dendaRusak > 0)
+                    <div class="small">
+                        @if ($dendaTerlambat > 0)
+                            <span>Keterlambatan: <strong>Rp {{ number_format($dendaTerlambat, 0, ',', '.') }}</strong></span>
+                        @endif
+                        @if ($dendaTerlambat > 0 && $dendaRusak > 0)
+                            <span> &middot; </span>
+                        @endif
+                        @if ($dendaRusak > 0)
+                            <span>Kerusakan / Hilang: <strong>Rp {{ number_format($dendaRusak, 0, ',', '.') }}</strong></span>
+                        @endif
+                    </div>
+                @endif
+                @if (! empty($penyewaan->catatan_denda))
+                    <div class="small mt-1">
+                        <strong>Alasan / Catatan Denda:</strong> {{ $penyewaan->catatan_denda }}
+                    </div>
+                @endif
             </div>
         @endif
     </div>
@@ -246,9 +268,32 @@
                     <div class="d-flex justify-content-between align-items-center mb-2 small">
                         <span style="color: var(--simpul-text-muted);">Denda</span>
                         <span class="fw-semibold {{ (float) $penyewaan->denda > 0 ? 'text-danger' : '' }}">
-                            Rp {{ number_format($penyewaan->denda, 0, ',', '.') }}
+                            Rp {{ number_format((float) $penyewaan->denda, 0, ',', '.') }}
                         </span>
                     </div>
+
+                    @if ((float) $penyewaan->denda > 0 && ((float) ($penyewaan->denda_keterlambatan ?? 0) > 0 || (float) ($penyewaan->denda_kerusakan ?? 0) > 0))
+                        <div class="ps-2 mb-2" style="border-left: 2px solid var(--simpul-callout-border); font-size: 0.76rem; color: var(--simpul-text-muted);">
+                            @if ((float) ($penyewaan->denda_keterlambatan ?? 0) > 0)
+                                <div class="d-flex justify-content-between">
+                                    <span>&bull; Keterlambatan</span>
+                                    <span>Rp {{ number_format((float) $penyewaan->denda_keterlambatan, 0, ',', '.') }}</span>
+                                </div>
+                            @endif
+                            @if ((float) ($penyewaan->denda_kerusakan ?? 0) > 0)
+                                <div class="d-flex justify-content-between">
+                                    <span>&bull; Kerusakan / Hilang</span>
+                                    <span>Rp {{ number_format((float) $penyewaan->denda_kerusakan, 0, ',', '.') }}</span>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+
+                    @if (! empty($penyewaan->catatan_denda))
+                        <div class="small mb-2 p-2 rounded-2" style="background-color: var(--simpul-hero-bg); color: var(--simpul-text-muted); font-size: 0.76rem;">
+                            <strong style="color: var(--simpul-text);">Alasan Denda:</strong> {{ $penyewaan->catatan_denda }}
+                        </div>
+                    @endif
 
                     <hr class="my-2" style="border-color: var(--simpul-callout-border); opacity: 1;">
 

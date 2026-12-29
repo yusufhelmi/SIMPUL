@@ -11,9 +11,11 @@ use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -194,7 +196,7 @@ class InventarisController extends Controller
                     ->exists();
 
                 if ($hasActivePenyewaan || $hasActivePeminjaman) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
+                    throw ValidationException::withMessages([
                         'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
                     ]);
                 }
@@ -280,28 +282,6 @@ class InventarisController extends Controller
             $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPathToDelete) {
                 $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
-            $peruntukanBaru = $validated['peruntukan'];
-            if ($peruntukanBaru !== $lockedAlat->peruntukan) {
-                $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
-                    ->whereHas('penyewaan', function ($query) {
-                        $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
-                    })
-                    ->exists();
-
-                $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
-                    ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
-                    ->whereHas('peminjamanInternal', function ($query) {
-                        $query->where('status', 'dipinjam');
-                    })
-                    ->exists();
-
-                if ($hasActivePenyewaan || $hasActivePeminjaman) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
-                    ]);
-                }
-            }
-
                 $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
                     ->whereHas('penyewaan', function ($query) {
                         $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
@@ -346,7 +326,23 @@ class InventarisController extends Controller
                     ->with('error', 'Alat tidak dapat dihapus karena masih memiliki riwayat transaksi terkait.');
             }
 
-            throw $e;
+            Log::error('QueryException saat menghapus peralatan inventaris', [
+                'peralatan_id' => $peralatan->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('super_admin.inventaris.index')
+                ->with('error', 'Terjadi kesalahan database saat menghapus data alat. Silakan coba lagi.');
+        } catch (Throwable $e) {
+            Log::error('Error tak terduga saat menghapus peralatan inventaris', [
+                'peralatan_id' => $peralatan->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('super_admin.inventaris.index')
+                ->with('error', 'Gagal menghapus data alat karena terjadi kesalahan sistem. Silakan coba lagi.');
         }
 
         if ($statusHapus === 'active_transaction') {
