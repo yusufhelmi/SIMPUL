@@ -80,7 +80,7 @@ class Peralatan extends Model
      */
     public function kategori(): BelongsTo
     {
-        return $this->belongsTo(Kategori::class);
+        return $this->belongsTo(Kategori::class)->withTrashed();
     }
 
     /**

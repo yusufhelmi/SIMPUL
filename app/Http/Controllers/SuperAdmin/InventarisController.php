@@ -56,7 +56,7 @@ class InventarisController extends Controller
         }
 
         $peralatans = $query->paginate(10)->withQueryString();
-        $kategoris = Kategori::withCount(['peralatans' => fn ($q) => $q->withTrashed()])
+        $kategoris = Kategori::withCount('peralatans')
             ->orderBy('peruntukan')
             ->orderBy('nama_kategori')
             ->get();
@@ -378,9 +378,9 @@ class InventarisController extends Controller
             'peruntukan' => ['required', Rule::in(['publik', 'internal'])],
             'kategori_id' => [
                 'required',
-                Rule::exists('kategoris', 'id')->where(
-                    fn ($query) => $query->where('peruntukan', request()->input('peruntukan'))
-                ),
+                Rule::exists('kategoris', 'id')
+                    ->whereNull('deleted_at')
+                    ->where(fn ($query) => $query->where('peruntukan', request()->input('peruntukan'))),
             ],
             'deskripsi' => ['nullable', 'string', 'max:500'],
             'spesifikasi' => ['nullable', 'string'],
@@ -500,21 +500,30 @@ class InventarisController extends Controller
     }
 
     /**
-     * Hapus kategori / paket jika tidak lagi digunakan oleh peralatan mana pun.
+     * Hapus kategori / paket (soft delete) jika tidak lagi digunakan oleh peralatan aktif.
      */
     public function destroyKategori(Kategori $kategori): RedirectResponse
     {
-        if ($kategori->peralatans()->withTrashed()->exists()) {
-            return back()->with('error', 'Kategori tidak dapat dihapus karena masih digunakan oleh data peralatan.');
+        try {
+            if ($kategori->peralatans()->exists()) {
+                return back()->with('error', 'Kategori tidak dapat dihapus karena masih digunakan oleh data peralatan aktif.');
+            }
+
+            $kategori->delete();
+
+            return back()->with('success', 'Kategori / paket berhasil dihapus.');
+        } catch (Throwable $e) {
+            Log::error('Gagal menghapus kategori inventaris', [
+                'kategori_id' => $kategori->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return back()->with('error', 'Terjadi kesalahan saat menghapus kategori / paket. Silakan coba lagi.');
         }
-
-        $kategori->delete();
-
-        return back()->with('success', 'Kategori / paket berhasil dihapus.');
     }
 
     /**
-     * Membuat slug unik untuk kategori.
+     * Membuat slug unik untuk kategori (termasuk mengecek data yang pernah di-soft-delete).
      */
     private function generateUniqueKategoriSlug(string $namaKategori, ?int $ignoreId = null): string
     {
@@ -523,7 +532,8 @@ class InventarisController extends Controller
         $counter = 2;
 
         while (
-            Kategori::where('slug', $slug)
+            Kategori::withTrashed()
+                ->where('slug', $slug)
                 ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
                 ->exists()
         ) {

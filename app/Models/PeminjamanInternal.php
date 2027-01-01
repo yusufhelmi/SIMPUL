@@ -26,6 +26,9 @@ class PeminjamanInternal extends Model
     protected $fillable = [
         'kode_peminjaman',
         'user_id',
+        'instruktur_id',
+        'penanggung_jawab_nama',
+        'penanggung_jawab_kode',
         'nama_kegiatan',
         'tanggal_pinjam',
         'tanggal_kembali_rencana',
@@ -54,6 +57,14 @@ class PeminjamanInternal extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Get the instructor responsible for this internal loan (if assigned).
+     */
+    public function instruktur(): BelongsTo
+    {
+        return $this->belongsTo(Instruktur::class, 'instruktur_id')->withTrashed();
     }
 
     /**

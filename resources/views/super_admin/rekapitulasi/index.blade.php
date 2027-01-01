@@ -186,7 +186,7 @@
                 </div>
             </div>
         @else
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-xl-3">
                 <div class="simpul-admin-stat-card">
                     <p class="simpul-admin-stat-label">Total Transaksi Sewa</p>
                     <p class="simpul-admin-stat-value">{{ $summary['total_transaksi'] ?? 0 }}</p>
@@ -206,17 +206,24 @@
                     @endif
                 </div>
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-xl-3">
                 <div class="simpul-admin-stat-card">
-                    <p class="simpul-admin-stat-label">Total Nilai Transaksi</p>
-                    <p class="simpul-admin-stat-value fs-3">Rp {{ number_format((float) ($summary['total_nilai'] ?? 0), 0, ',', '.') }}</p>
-                    <p class="simpul-admin-stat-caption">Pemasukan bersih (Disetujui, Sedang Disewa, Selesai)</p>
+                    <p class="simpul-admin-stat-label">Total Pemasukan Sewa (Diterima)</p>
+                    <p class="simpul-admin-stat-value fs-4">Rp {{ number_format((float) ($summary['total_diterima'] ?? $summary['total_nilai'] ?? 0), 0, ',', '.') }}</p>
+                    <p class="simpul-admin-stat-caption">Termasuk DP 50% yang sudah diterima</p>
                 </div>
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-6 col-xl-3">
+                <div class="simpul-admin-stat-card">
+                    <p class="simpul-admin-stat-label">Total Sisa Belum Lunas</p>
+                    <p class="simpul-admin-stat-value fs-4">Rp {{ number_format((float) ($summary['total_sisa'] ?? 0), 0, ',', '.') }}</p>
+                    <p class="simpul-admin-stat-caption">Piutang sisa DP aktif</p>
+                </div>
+            </div>
+            <div class="col-6 col-xl-3">
                 <div class="simpul-admin-stat-card">
                     <p class="simpul-admin-stat-label">Total Denda</p>
-                    <p class="simpul-admin-stat-value fs-3">Rp {{ number_format((float) ($summary['total_denda'] ?? 0), 0, ',', '.') }}</p>
+                    <p class="simpul-admin-stat-value fs-4">Rp {{ number_format((float) ($summary['total_denda'] ?? 0), 0, ',', '.') }}</p>
                     <p class="simpul-admin-stat-caption">Dari transaksi pemasukan sah</p>
                 </div>
             </div>
@@ -290,6 +297,7 @@
                         <tr>
                             <th>Kode Pinjam</th>
                             <th>Kegiatan</th>
+                            <th>Penanggung Jawab</th>
                             <th>Petugas</th>
                             <th>Periode Pinjam</th>
                             <th>Item Alat</th>
@@ -306,10 +314,14 @@
                                 $itemText = $pinjam->detailPeminjamans
                                     ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                                     ->implode(', ');
+                                $pjText = ! empty($pinjam->penanggung_jawab_nama)
+                                    ? $pinjam->penanggung_jawab_nama.(! empty($pinjam->penanggung_jawab_kode) ? ' ('.$pinjam->penanggung_jawab_kode.')' : '')
+                                    : '-';
                             @endphp
                             <tr>
                                 <td><code>{{ $pinjam->kode_peminjaman }}</code></td>
                                 <td class="fw-semibold">{{ $pinjam->nama_kegiatan }}</td>
+                                <td class="small">{{ $pjText }}</td>
                                 <td>{{ $pinjam->user?->name ?? '-' }}</td>
                                 <td class="text-nowrap">
                                     {{ $pinjam->tanggal_pinjam?->format('Y-m-d') }}
@@ -323,7 +335,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center py-5">
+                                <td colspan="7" class="text-center py-5">
                                     <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
                                     <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
                                 </td>
@@ -335,9 +347,12 @@
                         <tr>
                             <th>ID Transaksi</th>
                             <th>Penyewa</th>
-                            <th>Periode Sewa</th>
+                            <th>Periode</th>
                             <th>Status</th>
-                            <th class="text-end">Biaya Sewa</th>
+                            <th>Pembayaran</th>
+                            <th class="text-end">Total Sewa</th>
+                            <th class="text-end">Diterima</th>
+                            <th class="text-end">Sisa</th>
                             <th class="text-end">Denda</th>
                         </tr>
                     </thead>
@@ -353,16 +368,43 @@
                                 ];
                                 $isPemasukanSah = in_array((string) $sewa->status, $statusPemasukanSah, true);
                                 $nominalPengajuan = (float) ($sewa->total_biaya ?? 0);
-                                $dendaNominal = $isPemasukanSah ? (float) ($sewa->denda ?? 0) : 0.0;
+                                if (! $isPemasukanSah) {
+                                    $bayarBadge = ['label' => '-', 'class' => 'simpul-admin-badge--muted'];
+                                    $diterima = 0.0;
+                                    $sisa = 0.0;
+                                    $dendaNominal = 0.0;
+                                } elseif ($sewa->status === 'selesai' || $sewa->status_pembayaran === 'lunas') {
+                                    $bayarBadge = ['label' => 'Lunas', 'class' => 'simpul-admin-badge--dikembalikan'];
+                                    $diterima = $nominalPengajuan;
+                                    $sisa = 0.0;
+                                    $dendaNominal = (float) ($sewa->denda ?? 0);
+                                } elseif ($sewa->status_pembayaran === 'dp') {
+                                    $bayarBadge = ['label' => 'DP 50%', 'class' => 'simpul-admin-badge--dipinjam'];
+                                    $diterima = min($nominalPengajuan, (float) ($sewa->jumlah_dibayar ?? 0));
+                                    $sisa = max(0.0, $nominalPengajuan - $diterima);
+                                    $dendaNominal = (float) ($sewa->denda ?? 0);
+                                } else {
+                                    $bayarBadge = ['label' => 'Belum Bayar', 'class' => 'simpul-admin-badge--rusak'];
+                                    $diterima = 0.0;
+                                    $sisa = $nominalPengajuan;
+                                    $dendaNominal = (float) ($sewa->denda ?? 0);
+                                }
                             @endphp
                             <tr>
                                 <td><code>#{{ $sewa->kode_transaksi }}</code></td>
                                 <td class="fw-semibold">{{ $sewa->user?->name ?? '-' }}</td>
-                                <td class="text-nowrap">
+                                <td class="text-nowrap small">
                                     {{ $sewa->tanggal_mulai?->format('Y-m-d') }} s.d. {{ $sewa->tanggal_selesai?->format('Y-m-d') }}
                                 </td>
                                 <td>
                                     <span class="simpul-admin-badge {{ $badge['class'] }}">{{ $badge['label'] }}</span>
+                                </td>
+                                <td>
+                                    @if ($isPemasukanSah)
+                                        <span class="simpul-admin-badge {{ $bayarBadge['class'] }}">{{ $bayarBadge['label'] }}</span>
+                                    @else
+                                        <span class="text-muted small">-</span>
+                                    @endif
                                 </td>
                                 <td class="text-end text-nowrap">
                                     @if ($isPemasukanSah)
@@ -376,7 +418,13 @@
                                         @endif
                                     @endif
                                 </td>
-                                <td class="text-end text-nowrap" style="max-width: 190px;">
+                                <td class="text-end text-nowrap fw-semibold text-success">
+                                    Rp {{ number_format($diterima, 0, ',', '.') }}
+                                </td>
+                                <td class="text-end text-nowrap {{ $sisa > 0 ? 'fw-semibold text-danger' : 'text-muted' }}">
+                                    Rp {{ number_format($sisa, 0, ',', '.') }}
+                                </td>
+                                <td class="text-end text-nowrap" style="max-width: 170px;">
                                     @if ($isPemasukanSah && $dendaNominal > 0)
                                         <div class="fw-semibold text-danger">Rp {{ number_format($dendaNominal, 0, ',', '.') }}</div>
                                         @if (! empty($sewa->catatan_denda))
@@ -389,7 +437,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="text-center py-5">
+                                <td colspan="9" class="text-center py-5">
                                     <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
                                     <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
                                 </td>
@@ -398,21 +446,30 @@
                     </tbody>
                     @if ($rows->isNotEmpty())
                         @php
-                            $totalNilaiSewa = (float) ($summary['total_nilai'] ?? 0);
+                            $totalDiterimaPeriode = (float) ($summary['total_diterima'] ?? $summary['total_nilai'] ?? 0);
+                            $totalSisaPeriode = (float) ($summary['total_sisa'] ?? 0);
                             $totalDendaPeriode = (float) ($summary['total_denda'] ?? 0);
-                            $totalKeseluruhanPeriode = (float) ($summary['total_keseluruhan'] ?? ($totalNilaiSewa + $totalDendaPeriode));
+                            $totalKeseluruhanPeriode = (float) ($summary['total_keseluruhan'] ?? ($totalDiterimaPeriode + $totalDendaPeriode));
                         @endphp
                         <tfoot>
                             <tr style="background-color: var(--simpul-admin-sidebar-bg);">
-                                <td colspan="5" class="py-2 px-4 fw-semibold" style="color: var(--simpul-text-muted);">
-                                    Total Nilai Sewa
+                                <td colspan="8" class="py-2 px-4 fw-semibold" style="color: var(--simpul-text-muted);">
+                                    Total Pemasukan Sewa (Diterima)
                                 </td>
-                                <td class="text-end py-2 px-4 fw-semibold text-nowrap" style="color: var(--simpul-text);">
-                                    Rp {{ number_format($totalNilaiSewa, 0, ',', '.') }}
+                                <td class="text-end py-2 px-4 fw-semibold text-nowrap text-success">
+                                    Rp {{ number_format($totalDiterimaPeriode, 0, ',', '.') }}
                                 </td>
                             </tr>
                             <tr style="background-color: var(--simpul-admin-sidebar-bg);">
-                                <td colspan="5" class="py-2 px-4 fw-semibold" style="color: var(--simpul-text-muted);">
+                                <td colspan="8" class="py-2 px-4 fw-semibold" style="color: var(--simpul-text-muted);">
+                                    Total Sisa Belum Lunas
+                                </td>
+                                <td class="text-end py-2 px-4 fw-semibold text-nowrap {{ $totalSisaPeriode > 0 ? 'text-danger' : 'text-muted' }}">
+                                    Rp {{ number_format($totalSisaPeriode, 0, ',', '.') }}
+                                </td>
+                            </tr>
+                            <tr style="background-color: var(--simpul-admin-sidebar-bg);">
+                                <td colspan="8" class="py-2 px-4 fw-semibold" style="color: var(--simpul-text-muted);">
                                     Total Denda
                                 </td>
                                 <td class="text-end py-2 px-4 fw-semibold text-nowrap {{ $totalDendaPeriode > 0 ? 'text-danger' : '' }}">
@@ -420,8 +477,8 @@
                                 </td>
                             </tr>
                             <tr style="background-color: var(--simpul-admin-sidebar-bg);">
-                                <td colspan="5" class="fw-bold py-3 px-4" style="color: var(--simpul-text);">
-                                    Total Pemasukan Keseluruhan (Sewa + Denda)
+                                <td colspan="8" class="fw-bold py-3 px-4" style="color: var(--simpul-text);">
+                                    Total Uang Masuk Keseluruhan (Sewa Diterima + Denda)
                                 </td>
                                 <td class="text-end fw-bold py-3 px-4 text-nowrap" style="color: var(--simpul-primary); font-size: 1rem;">
                                     Rp {{ number_format($totalKeseluruhanPeriode, 0, ',', '.') }}

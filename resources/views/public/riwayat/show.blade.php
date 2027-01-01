@@ -305,6 +305,67 @@
                     </div>
                 </div>
 
+                {{-- Status Pembayaran, Jaminan & Kwitansi --}}
+                @php
+                    $statusBayarMap = [
+                        'lunas' => ['label' => 'Lunas', 'class' => 'simpul-stock-badge--available'],
+                        'dp' => ['label' => 'DP 50%', 'class' => 'simpul-condition-badge--warning'],
+                        'belum_bayar' => ['label' => 'Belum Bayar', 'class' => 'simpul-stock-badge--empty'],
+                    ];
+                    $stBayar = $statusBayarMap[$penyewaan->status_pembayaran ?? 'belum_bayar'] ?? $statusBayarMap['belum_bayar'];
+                    $sudahDibayar = (float) ($penyewaan->jumlah_dibayar ?? 0);
+                    $sisaSewa = $penyewaan->sisa_tagihan_sewa;
+                @endphp
+                <div class="simpul-detail-inner-box mb-3 small">
+                    <div class="fw-bold mb-2" style="color: var(--simpul-text);">
+                        <i class="bi bi-wallet2 me-1"></i>Pembayaran &amp; Jaminan
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Status Pembayaran</span>
+                        <span class="simpul-stock-badge {{ $stBayar['class'] }}">{{ $stBayar['label'] }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Skema</span>
+                        <span class="fw-semibold">{{ ($penyewaan->skema_pembayaran ?? 'lunas') === 'dp' ? 'DP 50%' : 'Lunas 100%' }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Sudah Dibayar</span>
+                        <span class="fw-semibold text-success">Rp {{ number_format($sudahDibayar, 0, ',', '.') }}</span>
+                    </div>
+                    @if (($penyewaan->status_pembayaran ?? '') === 'dp' && $sisaSewa > 0)
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span style="color: var(--simpul-text-muted);">Sisa Belum Lunas</span>
+                            <span class="fw-bold text-danger">Rp {{ number_format($sisaSewa, 0, ',', '.') }}</span>
+                        </div>
+                    @endif
+                    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top" style="border-color: var(--simpul-callout-border) !important;">
+                        <span style="color: var(--simpul-text-muted);">Jaminan</span>
+                        <span class="fw-semibold text-end">{{ $penyewaan->label_jaminan }}</span>
+                    </div>
+                    @if (! empty($penyewaan->status_jaminan))
+                        <div class="d-flex justify-content-between align-items-center mt-1">
+                            <span style="color: var(--simpul-text-muted);">Status Jaminan</span>
+                            <span class="fw-semibold">{{ $penyewaan->status_jaminan }}</span>
+                        </div>
+                    @endif
+
+                    <div class="mt-2 pt-2 border-top" style="border-color: var(--simpul-callout-border) !important;">
+                        <div class="fw-semibold mb-2" style="color: var(--simpul-text);">Kwitansi Pembayaran</div>
+                        @if ($penyewaan->punya_kwitansi)
+                            <div class="d-flex gap-2">
+                                <a href="{{ route('kwitansi.show', $penyewaan) }}" target="_blank" class="btn btn-simpul-outline btn-sm flex-fill">
+                                    <i class="bi bi-eye me-1"></i>Lihat Kwitansi
+                                </a>
+                                <a href="{{ route('kwitansi.download', $penyewaan) }}" class="btn btn-simpul-primary btn-sm flex-fill">
+                                    <i class="bi bi-download me-1"></i>Unduh
+                                </a>
+                            </div>
+                        @else
+                            <div class="text-muted">Kwitansi belum diunggah pengurus.</div>
+                        @endif
+                    </div>
+                </div>
+
                 <div class="d-grid gap-2">
                     @if ($penyewaan->status === 'menunggu_verifikasi')
                         <form

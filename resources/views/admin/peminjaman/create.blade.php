@@ -202,6 +202,72 @@
                             </div>
                         @endif
 
+                        {{-- Penanggung Jawab (Instruktur Racana) --}}
+                        <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                            <div class="small fw-bold mb-2" style="color: var(--simpul-text);">
+                                <i class="bi bi-person-badge me-1"></i>Penanggung Jawab (Instruktur Racana)
+                            </div>
+
+                            <input type="hidden" id="instruktur_id" name="instruktur_id" value="{{ old('instruktur_id') }}">
+
+                            <div class="row g-2">
+                                <div class="col-12 col-md-7">
+                                    <label for="penanggung_jawab_nama" class="form-label simpul-form-label small mb-1">
+                                        Nama Instruktur
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="penanggung_jawab_nama"
+                                        name="penanggung_jawab_nama"
+                                        list="datalistInstrukturNama"
+                                        value="{{ old('penanggung_jawab_nama') }}"
+                                        class="form-control simpul-form-control @error('penanggung_jawab_nama') is-invalid @enderror"
+                                        placeholder="Ketik atau pilih nama instruktur..."
+                                        autocomplete="off"
+                                    >
+                                    <datalist id="datalistInstrukturNama">
+                                        @foreach ($instrukturs ?? [] as $ins)
+                                            <option value="{{ $ins->nama }}">{{ $ins->id_instruktur }}</option>
+                                        @endforeach
+                                    </datalist>
+                                    @error('penanggung_jawab_nama')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+
+                                <div class="col-12 col-md-5">
+                                    <label for="penanggung_jawab_kode" class="form-label simpul-form-label small mb-1">
+                                        ID Instruktur
+                                    </label>
+                                    <input
+                                        type="text"
+                                        id="penanggung_jawab_kode"
+                                        name="penanggung_jawab_kode"
+                                        list="datalistInstrukturKode"
+                                        value="{{ old('penanggung_jawab_kode') }}"
+                                        class="form-control simpul-form-control @error('penanggung_jawab_kode') is-invalid @enderror"
+                                        placeholder="Contoh: INS-001"
+                                        autocomplete="off"
+                                    >
+                                    <datalist id="datalistInstrukturKode">
+                                        @foreach ($instrukturs ?? [] as $ins)
+                                            <option value="{{ $ins->id_instruktur }}">{{ $ins->nama }}</option>
+                                        @endforeach
+                                    </datalist>
+                                    @error('penanggung_jawab_kode')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            </div>
+
+                            <div class="small mt-2" id="instrukturMatchStatus" style="color: var(--simpul-text-muted); font-size: 0.75rem;">
+                                Ketik atau pilih nama / ID instruktur aktif.
+                            </div>
+                            @error('instruktur_id')
+                                <div class="text-danger small mt-1 fw-semibold">{{ $message }}</div>
+                            @enderror
+                        </div>
+
                         {{-- Field Bersama --}}
                         <div class="mb-3">
                             <label for="keperluan_peminjaman" class="form-label simpul-form-label">
@@ -328,6 +394,15 @@
 @endsection
 
 @push('scripts')
+@php
+    $instrukturOptions = ($instrukturs ?? collect())->map(function ($i) {
+        return [
+            'id' => $i->id,
+            'kode' => $i->id_instruktur,
+            'nama' => $i->nama,
+        ];
+    })->values()->all();
+@endphp
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         const mode = @json($mode);
@@ -439,6 +514,65 @@
                 input.addEventListener('input', syncMulti);
             });
             syncMulti();
+        }
+
+        // Sinkronisasi dua arah Nama <-> ID Instruktur Racana
+        const instrukturData = @json($instrukturOptions);
+        const insIdInput = document.getElementById('instruktur_id');
+        const insNamaInput = document.getElementById('penanggung_jawab_nama');
+        const insKodeInput = document.getElementById('penanggung_jawab_kode');
+        const insStatusEl = document.getElementById('instrukturMatchStatus');
+
+        const setInsStatus = (matched, record) => {
+            if (!insStatusEl) return;
+            if (matched && record) {
+                insStatusEl.innerHTML = `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill me-1"></i>Terdaftar: ${record.nama} (${record.kode})</span>`;
+            } else if ((insNamaInput?.value || '').trim() !== '' || (insKodeInput?.value || '').trim() !== '') {
+                insStatusEl.innerHTML = '<span class="text-danger fw-semibold"><i class="bi bi-exclamation-circle-fill me-1"></i>Pilih instruktur yang terdaftar</span>';
+            } else {
+                insStatusEl.innerHTML = '<span style="color: var(--simpul-text-muted);">Ketik atau pilih nama / ID instruktur aktif.</span>';
+            }
+        };
+
+        if (insNamaInput && insKodeInput && insIdInput) {
+            insNamaInput.addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                const found = q !== '' ? instrukturData.find((i) => i.nama.toLowerCase() === q) : null;
+                if (found) {
+                    insIdInput.value = found.id;
+                    insKodeInput.value = found.kode;
+                    setInsStatus(true, found);
+                } else {
+                    insIdInput.value = '';
+                    setInsStatus(false, null);
+                }
+            });
+
+            insKodeInput.addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                const found = q !== '' ? instrukturData.find((i) => i.kode.toLowerCase() === q) : null;
+                if (found) {
+                    insIdInput.value = found.id;
+                    insNamaInput.value = found.nama;
+                    setInsStatus(true, found);
+                } else {
+                    insIdInput.value = '';
+                    setInsStatus(false, null);
+                }
+            });
+
+            // Restore indicator on initial render (mis. saat old input validasi gagal)
+            if (insIdInput.value) {
+                const initial = instrukturData.find((i) => String(i.id) === String(insIdInput.value));
+                if (initial) {
+                    insNamaInput.value = initial.nama;
+                    insKodeInput.value = initial.kode;
+                    setInsStatus(true, initial);
+                } else {
+                    insIdInput.value = '';
+                    setInsStatus(false, null);
+                }
+            }
         }
 
         if (form && submitBtn) {

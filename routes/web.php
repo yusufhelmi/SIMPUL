@@ -9,6 +9,7 @@ use App\Http\Controllers\Public\KatalogController;
 use App\Http\Controllers\Public\KeranjangController;
 use App\Http\Controllers\Public\PenyewaanController;
 use App\Http\Controllers\Public\RiwayatController;
+use App\Http\Controllers\SuperAdmin\AkunInstrukturController;
 use App\Http\Controllers\SuperAdmin\InventarisController;
 use App\Http\Controllers\SuperAdmin\RekapitulasiController;
 use App\Http\Controllers\SuperAdmin\VerifikasiTransaksiController;
@@ -59,6 +60,9 @@ Route::middleware('guest')->group(function () {
 
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/kwitansi/{penyewaan}', [VerifikasiTransaksiController::class, 'showKwitansi'])->name('kwitansi.show');
+    Route::get('/kwitansi/{penyewaan}/unduh', [VerifikasiTransaksiController::class, 'downloadKwitansi'])->name('kwitansi.download');
 
     Route::middleware('role:public')
         ->prefix('public')
@@ -139,6 +143,8 @@ Route::middleware('auth')->group(function () {
             Route::patch('/verifikasi/{penyewaan}/tolak', [VerifikasiTransaksiController::class, 'reject'])->name('verifikasi.reject');
             Route::patch('/verifikasi/{penyewaan}/selesai', [VerifikasiTransaksiController::class, 'complete'])->name('verifikasi.complete');
             Route::patch('/verifikasi/{penyewaan}/denda', [VerifikasiTransaksiController::class, 'updateDenda'])->name('verifikasi.denda.update');
+            Route::patch('/verifikasi/{penyewaan}/pelunasan', [VerifikasiTransaksiController::class, 'konfirmasiPelunasan'])->name('verifikasi.pelunasan');
+            Route::post('/verifikasi/{penyewaan}/kwitansi', [VerifikasiTransaksiController::class, 'uploadKwitansi'])->name('verifikasi.kwitansi.store');
 
             Route::get('/rekapitulasi', [RekapitulasiController::class, 'index'])->name('rekapitulasi.index');
             Route::get('/rekapitulasi/export/pdf', [RekapitulasiController::class, 'exportPdf'])->name('rekapitulasi.export.pdf');
@@ -157,6 +163,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/peminjaman/pengembalian', [PeminjamanInternalController::class, 'storeReturn'])->name('peminjaman.return.store');
             Route::post('/peminjaman/{peminjamanInternal}/kembalikan', [PeminjamanInternalController::class, 'kembalikanBatch'])->name('peminjaman.return.batch');
             Route::get('/peminjaman/{peminjamanInternal}', [PeminjamanInternalController::class, 'show'])->name('peminjaman.show');
+
+            Route::get('/akun-instruktur', [AkunInstrukturController::class, 'index'])->name('akun_instruktur.index');
+            Route::post('/akun-instruktur/akun', [AkunInstrukturController::class, 'storeAkun'])->name('akun_instruktur.akun.store');
+            Route::put('/akun-instruktur/akun/{user}', [AkunInstrukturController::class, 'updateAkun'])->name('akun_instruktur.akun.update');
+            Route::patch('/akun-instruktur/akun/{user}/toggle', [AkunInstrukturController::class, 'toggleAkun'])->name('akun_instruktur.akun.toggle');
+            Route::post('/akun-instruktur/instruktur', [AkunInstrukturController::class, 'storeInstruktur'])->name('akun_instruktur.instruktur.store');
+            Route::put('/akun-instruktur/instruktur/{instruktur}', [AkunInstrukturController::class, 'updateInstruktur'])->name('akun_instruktur.instruktur.update');
+            Route::patch('/akun-instruktur/instruktur/{instruktur}/toggle', [AkunInstrukturController::class, 'toggleInstruktur'])->name('akun_instruktur.instruktur.toggle');
+            Route::delete('/akun-instruktur/instruktur/{instruktur}', [AkunInstrukturController::class, 'destroyInstruktur'])->name('akun_instruktur.instruktur.destroy');
         });
 });
 

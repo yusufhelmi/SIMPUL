@@ -29,6 +29,8 @@ class User extends Authenticatable
         'no_telp',
         'alamat',
         'role',
+        'id_instruktur',
+        'aktif',
         'google_id',
     ];
 
@@ -42,7 +44,16 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'aktif' => 'boolean',
         ];
+    }
+
+    /**
+     * Scope akun yang berstatus aktif.
+     */
+    public function scopeAktif($query)
+    {
+        return $query->where('aktif', true);
     }
 
     /**

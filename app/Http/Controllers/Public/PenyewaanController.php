@@ -122,6 +122,9 @@ class PenyewaanController extends Controller
             'tanggal_selesai' => ['required', 'date', 'after_or_equal:tanggal_mulai'],
             'tujuan_kegiatan' => ['required', 'string', 'max:255'],
             'catatan_penyewa' => ['nullable', 'string'],
+            'skema_pembayaran' => ['required', 'in:dp,lunas'],
+            'jenis_jaminan' => ['required', 'in:KTP,SIM,KTM,Lainnya'],
+            'jaminan_lainnya' => ['required_if:jenis_jaminan,Lainnya', 'nullable', 'string', 'max:100'],
         ], [
             'no_telp.required' => 'Nomor HP / WhatsApp wajib diisi.',
             'no_telp.max' => 'Nomor HP / WhatsApp maksimal 15 karakter.',
@@ -135,6 +138,12 @@ class PenyewaanController extends Controller
             'tanggal_selesai.after_or_equal' => 'Tanggal penyewaan tidak valid',
             'tujuan_kegiatan.required' => 'Tujuan kegiatan wajib diisi.',
             'tujuan_kegiatan.max' => 'Tujuan kegiatan maksimal 255 karakter.',
+            'skema_pembayaran.required' => 'Pilihan skema pembayaran wajib dipilih.',
+            'skema_pembayaran.in' => 'Pilihan skema pembayaran tidak valid.',
+            'jenis_jaminan.required' => 'Jenis jaminan wajib dipilih.',
+            'jenis_jaminan.in' => 'Jenis jaminan tidak valid.',
+            'jaminan_lainnya.required_if' => 'Sebutkan jenis jaminan apabila memilih Lainnya.',
+            'jaminan_lainnya.max' => 'Keterangan jaminan lainnya maksimal 100 karakter.',
         ]);
 
         $user = Auth::user();
@@ -193,6 +202,16 @@ class PenyewaanController extends Controller
                     'alamat' => $validated['alamat'],
                 ]);
 
+                $skemaPembayaran = $validated['skema_pembayaran'];
+                $nominalDp = $skemaPembayaran === 'dp'
+                    ? (int) ceil($totalBiaya / 2)
+                    : (float) $totalBiaya;
+
+                $jenisJaminan = $validated['jenis_jaminan'];
+                $jaminanLainnya = $jenisJaminan === 'Lainnya'
+                    ? trim((string) ($validated['jaminan_lainnya'] ?? ''))
+                    : null;
+
                 $penyewaan = Penyewaan::create([
                     'kode_transaksi' => Penyewaan::generateKodeTransaksi(),
                     'user_id' => $user->id,
@@ -201,6 +220,13 @@ class PenyewaanController extends Controller
                     'durasi_hari' => $durasiHari,
                     'tujuan_kegiatan' => $validated['tujuan_kegiatan'],
                     'catatan_penyewa' => $validated['catatan_penyewa'] ?? null,
+                    'jenis_jaminan' => $jenisJaminan,
+                    'jaminan_lainnya' => $jaminanLainnya !== '' ? $jaminanLainnya : null,
+                    'status_jaminan' => 'Belum Diserahkan',
+                    'skema_pembayaran' => $skemaPembayaran,
+                    'status_pembayaran' => 'belum_bayar',
+                    'nominal_dp' => $nominalDp,
+                    'jumlah_dibayar' => 0,
                     'total_biaya' => $totalBiaya,
                     'denda' => 0,
                     'status' => 'menunggu_verifikasi',

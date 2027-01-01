@@ -48,6 +48,18 @@
         $dendaRusak = (float) ($penyewaan->denda_kerusakan ?? 0);
         $totalDenda = (float) ($penyewaan->denda ?? 0);
         $totalAkhir = $biayaSewa + $totalDenda;
+        $sudahDibayar = (float) ($penyewaan->jumlah_dibayar ?? 0);
+        $sisaSewa = $penyewaan->sisa_tagihan_sewa;
+        $statusBayar = (string) ($penyewaan->status_pembayaran ?? 'belum_bayar');
+        $skemaBayar = (string) ($penyewaan->skema_pembayaran ?? 'lunas');
+        $nominalDpHitung = (float) ceil($biayaSewa * 0.5);
+        $statusBayarBadge = match ($statusBayar) {
+            'lunas' => ['label' => 'Lunas', 'class' => 'simpul-admin-badge--dikembalikan'],
+            'dp' => ['label' => 'DP 50%', 'class' => 'simpul-admin-badge--dipinjam'],
+            default => ['label' => 'Belum Bayar', 'class' => 'simpul-admin-badge--rusak'],
+        };
+        $isApproveValidation = old('form_type') === 'approve_dp';
+        $isPelunasanValidation = old('form_type') === 'pelunasan';
         $isCompleteValidation = old('form_type') === 'complete_denda';
         $isUpdateDendaValidation = old('form_type') === 'update_denda';
     @endphp
@@ -282,15 +294,89 @@
                     </div>
                 </div>
 
+                {{-- Ringkasan Pembayaran, Jaminan & Kwitansi --}}
+                <div class="simpul-admin-summary-inner mb-3 small">
+                    <div class="fw-bold mb-2" style="color: var(--simpul-text);">
+                        <i class="bi bi-wallet2 me-1"></i>Pembayaran &amp; Jaminan
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Skema</span>
+                        <span class="fw-semibold">{{ $skemaBayar === 'dp' ? 'DP 50%' : 'Lunas 100%' }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Status Bayar</span>
+                        <span class="simpul-admin-badge {{ $statusBayarBadge['class'] }}">{{ $statusBayarBadge['label'] }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span style="color: var(--simpul-text-muted);">Sudah Dibayar</span>
+                        <span class="fw-semibold text-success">Rp {{ number_format($sudahDibayar, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span style="color: var(--simpul-text-muted);">Sisa Tagihan Sewa</span>
+                        <span class="fw-bold {{ $sisaSewa > 0 && in_array($penyewaan->status, ['disetujui', 'berjalan'], true) ? 'text-danger' : '' }}">
+                            Rp {{ number_format($sisaSewa, 0, ',', '.') }}
+                        </span>
+                    </div>
+
+                    <div class="pt-2 border-top" style="border-color: var(--simpul-callout-border) !important;">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span style="color: var(--simpul-text-muted);">Jaminan</span>
+                            <span class="fw-semibold text-end">{{ $penyewaan->label_jaminan }}</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center">
+                            <span style="color: var(--simpul-text-muted);">Status Jaminan</span>
+                            <span class="fw-semibold">{{ $penyewaan->status_jaminan ?: 'Belum Diserahkan' }}</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-2 pt-2 border-top" style="border-color: var(--simpul-callout-border) !important;">
+                        <div class="fw-semibold mb-2" style="color: var(--simpul-text);">Kwitansi</div>
+                        @if ($penyewaan->punya_kwitansi)
+                            <div class="small text-muted mb-2 text-truncate" title="{{ $penyewaan->kwitansi_nama }}">
+                                <i class="bi bi-file-earmark-check me-1 text-success"></i>{{ $penyewaan->kwitansi_nama }}
+                            </div>
+                            <div class="d-flex gap-2 mb-2">
+                                <a href="{{ route('kwitansi.show', $penyewaan) }}" target="_blank" class="btn btn-simpul-outline btn-sm flex-fill">
+                                    <i class="bi bi-eye me-1"></i>Lihat
+                                </a>
+                                <a href="{{ route('kwitansi.download', $penyewaan) }}" class="btn btn-simpul-primary btn-sm flex-fill">
+                                    <i class="bi bi-download me-1"></i>Unduh
+                                </a>
+                            </div>
+                        @else
+                            <div class="text-muted mb-2">Belum ada kwitansi diunggah.</div>
+                        @endif
+
+                        <form method="POST" action="{{ route('super_admin.verifikasi.kwitansi.store', $penyewaan) }}" enctype="multipart/form-data" class="m-0">
+                            @csrf
+                            <input
+                                type="file"
+                                name="kwitansi"
+                                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                                class="form-control simpul-form-control form-control-sm mb-2 @error('kwitansi') is-invalid @enderror"
+                                required
+                            >
+                            @error('kwitansi')
+                                <div class="invalid-feedback d-block mb-1">{{ $message }}</div>
+                            @enderror
+                            <button type="submit" class="btn btn-simpul-outline btn-sm w-100">
+                                <i class="bi bi-upload me-1"></i>{{ $penyewaan->punya_kwitansi ? 'Ganti Kwitansi' : 'Upload Kwitansi' }}
+                            </button>
+                            <div class="text-muted mt-1" style="font-size: 0.7rem;">JPG/PNG/PDF, maksimal 2 MB.</div>
+                        </form>
+                    </div>
+                </div>
+
                 @if ($penyewaan->status === 'menunggu_verifikasi')
                     <div class="d-grid gap-2">
-                        <form method="POST" action="{{ route('super_admin.verifikasi.approve', $penyewaan) }}" class="m-0">
-                            @csrf
-                            @method('PATCH')
-                            <button type="submit" class="btn btn-simpul-primary w-100 py-2">
-                                <i class="bi bi-check-lg me-1"></i> Setujui
-                            </button>
-                        </form>
+                        <button
+                            type="button"
+                            class="btn btn-simpul-primary w-100 py-2"
+                            data-bs-toggle="modal"
+                            data-bs-target="#setujuiPengajuanModal"
+                        >
+                            <i class="bi bi-check-lg me-1"></i> Setujui
+                        </button>
 
                         <button
                             type="button"
@@ -304,6 +390,17 @@
                     </div>
                 @elseif (in_array($penyewaan->status, ['disetujui', 'berjalan'], true))
                     <div class="d-grid gap-2">
+                        @if ($statusBayar === 'dp' && $sisaSewa > 0)
+                            <button
+                                type="button"
+                                class="btn btn-simpul-outline w-100 py-2"
+                                data-bs-toggle="modal"
+                                data-bs-target="#konfirmasiPelunasanModal"
+                            >
+                                <i class="bi bi-cash-coin me-1"></i> Konfirmasi Pelunasan
+                            </button>
+                        @endif
+
                         <button
                             type="button"
                             class="btn btn-simpul-primary w-100 py-2"
@@ -333,8 +430,96 @@
         </div>
     </div>
 
-    {{-- Modal Tolak Pengajuan --}}
+    {{-- Modal Setujui Pengajuan + Konfirmasi Pembayaran Awal & Jaminan --}}
     @if ($penyewaan->status === 'menunggu_verifikasi')
+        @php
+            $oldAppBayar = $isApproveValidation ? old('tipe_bayar_awal', $skemaBayar) : $skemaBayar;
+            if (! in_array($oldAppBayar, ['dp', 'lunas'], true)) {
+                $oldAppBayar = 'lunas';
+            }
+        @endphp
+        <div class="modal fade" id="setujuiPengajuanModal" tabindex="-1" aria-labelledby="setujuiPengajuanModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <form
+                    method="POST"
+                    action="{{ route('super_admin.verifikasi.approve', $penyewaan) }}"
+                    enctype="multipart/form-data"
+                    class="modal-content simpul-modal-content"
+                    style="max-height: min(90dvh, calc(100vh - 2rem)); display: flex; flex-direction: column; overflow: hidden;"
+                >
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="form_type" value="approve_dp">
+
+                    <div class="modal-header border-bottom flex-shrink-0" style="background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-callout-border) !important;">
+                        <div>
+                            <h2 class="modal-title fs-5 fw-bold mb-0" id="setujuiPengajuanModalLabel" style="color: var(--simpul-text);">
+                                Setujui Pengajuan Sewa
+                            </h2>
+                            <div class="small" style="color: var(--simpul-text-muted);">
+                                {{ $penyewaan->kode_transaksi }} &bull; {{ $penyewaan->user?->name ?? '-' }}
+                            </div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+
+                    <div class="modal-body p-4" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+                        <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                            <div class="small fw-bold mb-2">Konfirmasi Pembayaran Awal</div>
+                            <div class="d-flex flex-column gap-2 mb-3">
+                                <label class="d-flex align-items-start gap-2 small" style="cursor: pointer;">
+                                    <input class="form-check-input mt-1" type="radio" name="tipe_bayar_awal" value="dp" @checked($oldAppBayar === 'dp')>
+                                    <span>
+                                        <strong>DP 50%</strong> — Rp {{ number_format($nominalDpHitung, 0, ',', '.') }}
+                                        <span class="d-block text-muted">Sisa Rp {{ number_format(max(0, $biayaSewa - $nominalDpHitung), 0, ',', '.') }} dilunasi sebelum pengembalian selesai.</span>
+                                    </span>
+                                </label>
+                                <label class="d-flex align-items-start gap-2 small" style="cursor: pointer;">
+                                    <input class="form-check-input mt-1" type="radio" name="tipe_bayar_awal" value="lunas" @checked($oldAppBayar === 'lunas')>
+                                    <span>
+                                        <strong>Lunas 100%</strong> — Rp {{ number_format($biayaSewa, 0, ',', '.') }}
+                                    </span>
+                                </label>
+                            </div>
+
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="konfirmasiBayarAwal" name="pembayaran_diterima" value="1" @checked(old('pembayaran_diterima')) required>
+                                <label class="form-check-label small fw-semibold" for="konfirmasiBayarAwal">
+                                    Pembayaran awal sudah diterima <span class="text-danger">*</span>
+                                </label>
+                            </div>
+                            <div class="form-check mb-0">
+                                <input class="form-check-input" type="checkbox" id="konfirmasiJaminanDitahan" name="jaminan_diterima" value="1" @checked(old('jaminan_diterima'))>
+                                <label class="form-check-label small" for="konfirmasiJaminanDitahan">
+                                    Jaminan ({{ $penyewaan->label_jaminan }}) telah diterima / ditahan
+                                </label>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="approveKwitansi" class="simpul-form-label small">
+                                Upload Kwitansi (Opsional — JPG/PNG/PDF, maks 2 MB)
+                            </label>
+                            <input
+                                type="file"
+                                id="approveKwitansi"
+                                name="kwitansi"
+                                accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+                                class="form-control simpul-form-control"
+                            >
+                        </div>
+                    </div>
+
+                    <div class="modal-footer border-top flex-shrink-0" style="border-color: var(--simpul-callout-border) !important;">
+                        <button type="button" class="btn btn-simpul-outline" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-simpul-primary px-4">
+                            <i class="bi bi-check-lg me-1"></i> Setujui Pengajuan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
         <div class="modal fade" id="tolakPengajuanModal" tabindex="-1" aria-labelledby="tolakPengajuanModalLabel" aria-hidden="true">
             <div class="modal-dialog modal-dialog-centered">
                 <div class="modal-content simpul-modal-content">
@@ -384,7 +569,65 @@
         </div>
     @endif
 
-    {{-- Modal Konfirmasi Selesaikan Penyewaan + Denda Manual --}}
+    {{-- Modal Konfirmasi Pelunasan (saat Disetujui dan masih DP 50%) --}}
+    @if (in_array($penyewaan->status, ['disetujui', 'berjalan'], true) && $statusBayar === 'dp' && $sisaSewa > 0)
+        <div class="modal fade" id="konfirmasiPelunasanModal" tabindex="-1" aria-labelledby="konfirmasiPelunasanModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+                <form
+                    method="POST"
+                    action="{{ route('super_admin.verifikasi.pelunasan', $penyewaan) }}"
+                    class="modal-content simpul-modal-content"
+                    style="max-height: min(90dvh, calc(100vh - 2rem)); display: flex; flex-direction: column; overflow: hidden;"
+                >
+                    @csrf
+                    @method('PATCH')
+                    <input type="hidden" name="form_type" value="pelunasan">
+
+                    <div class="modal-header border-bottom flex-shrink-0" style="background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-callout-border) !important;">
+                        <div>
+                            <h2 class="modal-title fs-5 fw-bold mb-0" id="konfirmasiPelunasanModalLabel">Konfirmasi Pelunasan</h2>
+                            <div class="small" style="color: var(--simpul-text-muted);">{{ $penyewaan->kode_transaksi }}</div>
+                        </div>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+
+                    <div class="modal-body p-4" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+                        <p class="small mb-3" style="color: var(--simpul-text-muted);">
+                            Konfirmasi bahwa sisa tagihan sewa telah dibayar penuh oleh penyewa.
+                        </p>
+                        <div class="simpul-admin-summary-inner small mb-3">
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>Total Biaya Sewa</span>
+                                <span class="fw-semibold">Rp {{ number_format($biayaSewa, 0, ',', '.') }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-1">
+                                <span>Sudah Dibayar (DP)</span>
+                                <span class="fw-semibold text-success">Rp {{ number_format($sudahDibayar, 0, ',', '.') }}</span>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between">
+                                <span class="fw-bold">Sisa yang Dilunasi</span>
+                                <span class="fw-bold text-danger">Rp {{ number_format($sisaSewa, 0, ',', '.') }}</span>
+                            </div>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="cekPelunasanDiterima" name="pelunasan_diterima" value="1" required>
+                            <label class="form-check-label small fw-semibold" for="cekPelunasanDiterima">
+                                Sisa pembayaran sewa sebesar Rp {{ number_format($sisaSewa, 0, ',', '.') }} sudah diterima
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="modal-footer border-top flex-shrink-0" style="border-color: var(--simpul-callout-border) !important;">
+                        <button type="button" class="btn btn-simpul-outline" data-bs-dismiss="modal">Batal</button>
+                        <button type="submit" class="btn btn-simpul-primary px-4">Konfirmasi Lunas</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
+    {{-- Modal Konfirmasi Selesaikan Penyewaan + Denda Manual + Pelunasan --}}
     @if (in_array($penyewaan->status, ['disetujui', 'berjalan'], true))
         @php
             $oldCompTerlambat = $isCompleteValidation ? old('denda_keterlambatan', 0) : 0;
@@ -482,10 +725,12 @@
                             </div>
                         </div>
 
-                        <div class="simpul-admin-summary-inner small">
+                        <div class="simpul-admin-summary-inner small mb-3">
                             <div class="d-flex justify-content-between mb-1">
-                                <span style="color: var(--simpul-text-muted);">Biaya Sewa</span>
-                                <span class="fw-semibold">Rp {{ number_format($biayaSewa, 0, ',', '.') }}</span>
+                                <span style="color: var(--simpul-text-muted);">Sisa Tagihan Sewa</span>
+                                <span class="fw-semibold {{ $sisaSewa > 0 ? 'text-danger' : 'text-success' }}">
+                                    Rp {{ number_format($sisaSewa, 0, ',', '.') }}
+                                </span>
                             </div>
                             <div class="d-flex justify-content-between mb-1">
                                 <span style="color: var(--simpul-text-muted);">Total Denda</span>
@@ -493,11 +738,31 @@
                             </div>
                             <hr class="my-2" style="border-color: var(--simpul-callout-border);">
                             <div class="d-flex justify-content-between align-items-center">
-                                <span class="fw-bold">Total Akhir</span>
+                                <span class="fw-bold">Total Pembayaran Saat Pengembalian</span>
                                 <span class="fw-bold fs-6" style="color: var(--simpul-primary);" id="compTotalAkhirLabel">
-                                    Rp {{ number_format($biayaSewa, 0, ',', '.') }}
+                                    Rp {{ number_format($sisaSewa, 0, ',', '.') }}
                                 </span>
                             </div>
+                        </div>
+
+                        @if ($statusBayar === 'dp' && $sisaSewa > 0)
+                            <div class="alert alert-warning simpul-alert mb-2 py-2 small" role="alert">
+                                <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                                Transaksi ini masih berstatus <strong>DP 50%</strong>. Pastikan sisa tagihan sewa telah dilunasi sebelum menyelesaikan transaksi.
+                            </div>
+                            <div class="form-check mb-2">
+                                <input class="form-check-input" type="checkbox" id="cekLunasSaatSelesai" name="pelunasan_diterima" value="1" required>
+                                <label class="form-check-label small fw-semibold" for="cekLunasSaatSelesai">
+                                    Sisa pembayaran sewa (dan denda jika ada) sudah diterima / Lunas <span class="text-danger">*</span>
+                                </label>
+                            </div>
+                        @endif
+
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="cekJaminanKembali" name="jaminan_dikembalikan" value="1" checked>
+                            <label class="form-check-label small" for="cekJaminanKembali">
+                                Jaminan ({{ $penyewaan->label_jaminan }}) telah dikembalikan ke penyewa
+                            </label>
                         </div>
                     </div>
 
@@ -639,6 +904,7 @@
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const biayaSewa = {{ $biayaSewa }};
+            const sisaSewa = {{ $sisaSewa }};
             const fmtRp = (num) => 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.max(0, Math.round(num)));
 
             const calcDenda = (prefix) => {
@@ -651,8 +917,9 @@
                 const t = Math.max(0, parseFloat(terlambatEl.value || '0') || 0);
                 const r = Math.max(0, parseFloat(rusakEl.value || '0') || 0);
                 const totalDenda = t + r;
+                const baseAmount = prefix === 'comp' ? sisaSewa : biayaSewa;
                 dendaLabel.textContent = fmtRp(totalDenda);
-                akhirLabel.textContent = fmtRp(biayaSewa + totalDenda);
+                akhirLabel.textContent = fmtRp(baseAmount + totalDenda);
             };
 
             document.querySelectorAll('.denda-calc-input').forEach((el) => {
@@ -664,6 +931,12 @@
             @if ($errors->has('alasan_penolakan'))
                 const rejectModal = document.getElementById('tolakPengajuanModal');
                 if (rejectModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(rejectModal).show();
+            @elseif ($isApproveValidation && $errors->any())
+                const appModal = document.getElementById('setujuiPengajuanModal');
+                if (appModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(appModal).show();
+            @elseif ($isPelunasanValidation && $errors->any())
+                const pelModal = document.getElementById('konfirmasiPelunasanModal');
+                if (pelModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(pelModal).show();
             @elseif ($isCompleteValidation && $errors->any())
                 const compModal = document.getElementById('selesaikanTransaksiModal');
                 if (compModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(compModal).show();

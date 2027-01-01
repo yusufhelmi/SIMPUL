@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\DetailPeminjaman;
+use App\Models\Instruktur;
 use App\Models\KeranjangInternal;
 use App\Models\MaintenanceAlat;
 use App\Models\PeminjamanInternal;
@@ -14,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -144,12 +146,15 @@ class PeminjamanInternalController extends Controller
                 ->get();
         }
 
+        $instrukturs = Instruktur::aktif()->orderBy('nama')->get();
+
         return view('admin.peminjaman.create', array_merge(compact(
             'mode',
             'cartItems',
             'peralatans',
             'selectedPeralatanId',
-            'selectedJumlah'
+            'selectedJumlah',
+            'instrukturs'
         ), $context));
     }
 
@@ -162,12 +167,22 @@ class PeminjamanInternalController extends Controller
 
         $rules = [
             'mode' => ['required', 'in:single,multi'],
+            'instruktur_id' => [
+                'required',
+                'integer',
+                Rule::exists('instrukturs', 'id')
+                    ->whereNull('deleted_at')
+                    ->where('aktif', true),
+            ],
             'keperluan_peminjaman' => ['required', 'string'],
             'tanggal_pinjam' => ['required', 'date'],
             'tanggal_kembali_rencana' => ['required', 'date', 'after_or_equal:tanggal_pinjam'],
         ];
 
         $messages = [
+            'instruktur_id.required' => 'Pilih penanggung jawab (instruktur) yang terdaftar.',
+            'instruktur_id.integer' => 'Penanggung jawab (instruktur) tidak valid.',
+            'instruktur_id.exists' => 'Instruktur tidak ditemukan atau sedang nonaktif.',
             'keperluan_peminjaman.required' => 'Keperluan peminjaman wajib diisi.',
             'tanggal_pinjam.required' => 'Tanggal pinjam wajib diisi.',
             'tanggal_pinjam.date' => 'Format tanggal pinjam tidak valid.',
@@ -254,9 +269,14 @@ class PeminjamanInternalController extends Controller
                 throw ValidationException::withMessages($errors);
             }
 
+            $instruktur = Instruktur::aktif()->findOrFail((int) $validated['instruktur_id']);
+
             $peminjaman = PeminjamanInternal::create([
                 'kode_peminjaman' => $this->generateKodePeminjaman(),
                 'user_id' => Auth::id(),
+                'instruktur_id' => $instruktur->id,
+                'penanggung_jawab_nama' => $instruktur->nama,
+                'penanggung_jawab_kode' => $instruktur->id_instruktur,
                 'nama_kegiatan' => $namaKegiatan,
                 'tanggal_pinjam' => $validated['tanggal_pinjam'],
                 'tanggal_kembali_rencana' => $validated['tanggal_kembali_rencana'],

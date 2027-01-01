@@ -29,12 +29,14 @@
         $maintenanceUrl = Route::has('super_admin.maintenance.index') ? route('super_admin.maintenance.index') : '#';
         $peminjamanUrl = Route::has('super_admin.peminjaman.index') ? route('super_admin.peminjaman.index') : '#';
         $rekapitulasiUrl = Route::has('super_admin.rekapitulasi.index') ? route('super_admin.rekapitulasi.index') : '#';
+        $akunInstrukturUrl = Route::has('super_admin.akun_instruktur.index') ? route('super_admin.akun_instruktur.index') : '#';
 
         $isVerifikasiActive = request()->routeIs('super_admin.verifikasi.*');
         $isInventarisActive = request()->routeIs('super_admin.inventaris.*');
         $isMaintenanceActive = request()->routeIs('super_admin.maintenance.*');
         $isPeminjamanActive = request()->routeIs('super_admin.peminjaman.*');
         $isRekapitulasiActive = request()->routeIs('super_admin.rekapitulasi.*');
+        $isAkunInstrukturActive = request()->routeIs('super_admin.akun_instruktur.*');
     @endphp
 
     {{-- Topbar Mobile --}}
@@ -115,6 +117,15 @@
                         >
                             <i class="bi bi-file-earmark-bar-graph"></i>
                             <span>Laporan Rekapitulasi</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a
+                            href="{{ $akunInstrukturUrl }}"
+                            class="simpul-admin-nav-link {{ $isAkunInstrukturActive ? 'active' : '' }}"
+                        >
+                            <i class="bi bi-people"></i>
+                            <span>Kelola Akun &amp; Instruktur</span>
                         </a>
                     </li>
                 </ul>
@@ -206,6 +217,15 @@
                             >
                                 <i class="bi bi-file-earmark-bar-graph"></i>
                                 <span>Laporan Rekapitulasi</span>
+                            </a>
+                        </li>
+                        <li>
+                            <a
+                                href="{{ $akunInstrukturUrl }}"
+                                class="simpul-admin-nav-link {{ $isAkunInstrukturActive ? 'active' : '' }}"
+                            >
+                                <i class="bi bi-people"></i>
+                                <span>Kelola Akun &amp; Instruktur</span>
                             </a>
                         </li>
                     </ul>

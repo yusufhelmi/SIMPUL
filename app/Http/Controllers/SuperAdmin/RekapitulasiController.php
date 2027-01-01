@@ -305,8 +305,26 @@ class RekapitulasiController extends Controller
             ];
         }
 
-        // Default: penyewaan publik
-        $rows = Penyewaan::with(['user', 'detailPenyewaans.peralatan'])
+        // Default: penyewaan publik (hindari memuat blob kwitansi_data)
+        $rows = Penyewaan::select([
+                'id',
+                'kode_transaksi',
+                'user_id',
+                'tanggal_mulai',
+                'tanggal_selesai',
+                'durasi_hari',
+                'skema_pembayaran',
+                'status_pembayaran',
+                'nominal_dp',
+                'jumlah_dibayar',
+                'total_biaya',
+                'denda',
+                'denda_keterlambatan',
+                'denda_kerusakan',
+                'catatan_denda',
+                'status',
+            ])
+            ->with(['user', 'detailPenyewaans.peralatan'])
             ->when($tanggalMulai !== null, fn ($query) => $query->whereDate('tanggal_mulai', '>=', $tanggalMulai))
             ->when($tanggalAkhir !== null, fn ($query) => $query->whereDate('tanggal_mulai', '<=', $tanggalAkhir))
             ->orderByDesc('tanggal_mulai')
@@ -314,17 +332,45 @@ class RekapitulasiController extends Controller
             ->get();
 
         $statusCounts = $rows->countBy('status')->all();
-        $pemasukanRows = $rows->whereIn('status', self::STATUS_PEMASUKAN_SAH);
-        $totalNilai = (float) $pemasukanRows->sum(fn ($item) => (float) ($item->total_biaya ?? 0));
-        $totalDenda = (float) $pemasukanRows->sum(fn ($item) => (float) ($item->denda ?? 0));
+        $totalNilai = 0.0;
+        $totalDiterima = 0.0;
+        $totalSisaBelumLunas = 0.0;
+        $totalDenda = 0.0;
+
+        foreach ($rows as $row) {
+            if (! in_array((string) $row->status, self::STATUS_PEMASUKAN_SAH, true)) {
+                continue;
+            }
+
+            $biaya = (float) ($row->total_biaya ?? 0);
+            $dendaRow = (float) ($row->denda ?? 0);
+
+            if ($row->status === 'selesai' || $row->status_pembayaran === 'lunas') {
+                $diterima = $biaya;
+                $sisa = 0.0;
+            } elseif ($row->status_pembayaran === 'dp') {
+                $diterima = min($biaya, (float) ($row->jumlah_dibayar ?? 0));
+                $sisa = max(0.0, $biaya - $diterima);
+            } else {
+                $diterima = 0.0;
+                $sisa = $biaya;
+            }
+
+            $totalNilai += $biaya;
+            $totalDiterima += $diterima;
+            $totalSisaBelumLunas += $sisa;
+            $totalDenda += $dendaRow;
+        }
 
         return [
             'rows' => $rows,
             'summary' => [
                 'total_transaksi' => $rows->count(),
                 'total_nilai' => $totalNilai,
+                'total_diterima' => $totalDiterima,
+                'total_sisa' => $totalSisaBelumLunas,
                 'total_denda' => $totalDenda,
-                'total_keseluruhan' => $totalNilai + $totalDenda,
+                'total_keseluruhan' => $totalDiterima + $totalDenda,
                 'status_counts' => $statusCounts,
                 'status_pemasukan_sah' => self::STATUS_PEMASUKAN_SAH,
             ],

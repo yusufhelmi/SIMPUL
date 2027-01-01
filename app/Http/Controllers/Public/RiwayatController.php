@@ -27,7 +27,24 @@ class RiwayatController extends Controller
 
         $totalSemuaTransaksi = Penyewaan::where('user_id', Auth::id())->count();
 
-        $penyewaans = Penyewaan::with(['detailPenyewaans.peralatan'])
+        $penyewaans = Penyewaan::select([
+                'id',
+                'kode_transaksi',
+                'user_id',
+                'tanggal_mulai',
+                'tanggal_selesai',
+                'durasi_hari',
+                'tujuan_kegiatan',
+                'skema_pembayaran',
+                'status_pembayaran',
+                'nominal_dp',
+                'jumlah_dibayar',
+                'total_biaya',
+                'denda',
+                'status',
+                'created_at',
+            ])
+            ->with(['detailPenyewaans.peralatan'])
             ->where('user_id', Auth::id())
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim((string) $request->input('search'));
@@ -77,6 +94,8 @@ class RiwayatController extends Controller
 
         $penyewaan->update([
             'status' => 'dibatalkan',
+            'status_pembayaran' => 'belum_bayar',
+            'jumlah_dibayar' => 0,
         ]);
 
         return back()->with('success', 'Pengajuan penyewaan berhasil dibatalkan.');

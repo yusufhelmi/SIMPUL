@@ -24,6 +24,15 @@ class Penyewaan extends Model
         'durasi_hari',
         'tujuan_kegiatan',
         'catatan_penyewa',
+        'jenis_jaminan',
+        'jaminan_lainnya',
+        'status_jaminan',
+        'skema_pembayaran',
+        'status_pembayaran',
+        'nominal_dp',
+        'jumlah_dibayar',
+        'tanggal_dp',
+        'tanggal_lunas',
         'total_biaya',
         'denda',
         'denda_keterlambatan',
@@ -34,6 +43,21 @@ class Penyewaan extends Model
         'verified_by',
         'verified_at',
         'tanggal_kembali_aktual',
+        'kwitansi_nama',
+        'kwitansi_mime',
+        'kwitansi_size',
+        'kwitansi_data',
+        'kwitansi_uploaded_at',
+        'kwitansi_uploaded_by',
+    ];
+
+    /**
+     * The attributes that should be hidden for serialization.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'kwitansi_data',
     ];
 
     /**
@@ -47,12 +71,18 @@ class Penyewaan extends Model
             'tanggal_mulai' => 'date',
             'tanggal_selesai' => 'date',
             'durasi_hari' => 'integer',
+            'nominal_dp' => 'decimal:2',
+            'jumlah_dibayar' => 'decimal:2',
+            'tanggal_dp' => 'datetime',
+            'tanggal_lunas' => 'datetime',
             'total_biaya' => 'decimal:2',
             'denda' => 'decimal:2',
             'denda_keterlambatan' => 'decimal:2',
             'denda_kerusakan' => 'decimal:2',
             'verified_at' => 'datetime',
             'tanggal_kembali_aktual' => 'date',
+            'kwitansi_size' => 'integer',
+            'kwitansi_uploaded_at' => 'datetime',
         ];
     }
 
@@ -78,6 +108,46 @@ class Penyewaan extends Model
     public function detailPenyewaans(): HasMany
     {
         return $this->hasMany(DetailPenyewaan::class);
+    }
+
+    /**
+     * Get the user who uploaded the receipt.
+     */
+    public function kwitansiUploader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'kwitansi_uploaded_by');
+    }
+
+    /**
+     * Sisa tagihan sewa (terpisah dari denda).
+     */
+    public function getSisaTagihanSewaAttribute(): float
+    {
+        return max(0, (float) ($this->total_biaya ?? 0) - (float) ($this->jumlah_dibayar ?? 0));
+    }
+
+    /**
+     * Penanda ringan apakah kwitansi sudah diunggah tanpa harus memuat blob base64.
+     */
+    public function getPunyaKwitansiAttribute(): bool
+    {
+        return ! empty($this->kwitansi_uploaded_at) || ! empty($this->kwitansi_nama);
+    }
+
+    /**
+     * Label jaminan siap tampil.
+     */
+    public function getLabelJaminanAttribute(): string
+    {
+        if (empty($this->jenis_jaminan)) {
+            return '-';
+        }
+
+        if ($this->jenis_jaminan === 'Lainnya' && ! empty($this->jaminan_lainnya)) {
+            return 'Lainnya: '.$this->jaminan_lainnya;
+        }
+
+        return $this->jenis_jaminan;
     }
 
     /**

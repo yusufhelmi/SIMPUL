@@ -143,7 +143,7 @@
                 </div>
 
                 {{-- Bagian Jadwal & Keperluan Sewa --}}
-                <div class="simpul-auth-card" style="max-width: none;">
+                <div class="simpul-auth-card mb-4" style="max-width: none;">
                     <h2 class="h5 fw-bold mb-1" style="color: var(--simpul-text);">
                         <i class="bi bi-calendar-range me-2" style="color: var(--simpul-primary);"></i>Jadwal &amp; Keperluan Sewa
                     </h2>
@@ -219,6 +219,113 @@
                                 placeholder="Contoh: Rencana pengambilan alat pukul 09.00 WIB"
                             >{{ old('catatan_penyewa') }}</textarea>
                             @error('catatan_penyewa')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+                    </div>
+                </div>
+
+                {{-- Bagian Pilihan Pembayaran & Jaminan --}}
+                @php
+                    $selectedSkema = old('skema_pembayaran', 'dp');
+                    $selectedJaminan = old('jenis_jaminan', 'KTP');
+                @endphp
+                <div class="simpul-auth-card" style="max-width: none;">
+                    <h2 class="h5 fw-bold mb-1" style="color: var(--simpul-text);">
+                        <i class="bi bi-wallet2 me-2" style="color: var(--simpul-primary);"></i>Pembayaran &amp; Jaminan
+                    </h2>
+                    <p class="small mb-3" style="color: var(--simpul-text-muted);">
+                        Pilih skema pembayaran awal dan dokumen jaminan yang akan diserahkan saat pengambilan alat.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label simpul-form-label d-block">
+                            Pilihan Pembayaran <span class="text-danger">*</span>
+                        </label>
+                        <div class="row g-2">
+                            <div class="col-12 col-sm-6">
+                                <label class="d-flex align-items-start gap-2 rounded-3 p-3 h-100" style="border: 1px solid var(--simpul-border); background-color: var(--simpul-hero-bg); cursor: pointer;">
+                                    <input
+                                        class="form-check-input mt-1 flex-shrink-0"
+                                        type="radio"
+                                        name="skema_pembayaran"
+                                        value="dp"
+                                        @checked($selectedSkema === 'dp')
+                                        required
+                                    >
+                                    <div>
+                                        <div class="fw-bold small" style="color: var(--simpul-text);">DP 50% (Minimal Wajib)</div>
+                                        <div class="small" style="color: var(--simpul-text-muted); font-size: 0.76rem;">
+                                            Bayar awal: <strong id="nominalDpText">Rp 0</strong><br>
+                                            Sisa sebelum kembali: <strong id="nominalSisaDpText">Rp 0</strong>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                            <div class="col-12 col-sm-6">
+                                <label class="d-flex align-items-start gap-2 rounded-3 p-3 h-100" style="border: 1px solid var(--simpul-border); background-color: var(--simpul-hero-bg); cursor: pointer;">
+                                    <input
+                                        class="form-check-input mt-1 flex-shrink-0"
+                                        type="radio"
+                                        name="skema_pembayaran"
+                                        value="lunas"
+                                        @checked($selectedSkema === 'lunas')
+                                        required
+                                    >
+                                    <div>
+                                        <div class="fw-bold small" style="color: var(--simpul-text);">Lunas 100%</div>
+                                        <div class="small" style="color: var(--simpul-text-muted); font-size: 0.76rem;">
+                                            Bayar penuh: <strong id="nominalLunasText">Rp 0</strong>
+                                        </div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                        @error('skema_pembayaran')
+                            <div class="text-danger small mt-1">{{ $message }}</div>
+                        @enderror
+
+                        <div class="rounded-3 p-2 px-3 mt-2 small" style="background-color: var(--simpul-surface-callout); border: 1px solid var(--simpul-callout-border); color: var(--simpul-text-muted);">
+                            <i class="bi bi-info-circle me-1"></i>
+                            Barang baru dapat diambil setelah pengajuan disetujui dan minimal pembayaran DP 50% diterima pengurus.
+                        </div>
+                    </div>
+
+                    <div class="row g-3">
+                        <div class="col-12 col-md-6">
+                            <label for="jenis_jaminan" class="form-label simpul-form-label">
+                                Jaminan <span class="text-danger">*</span>
+                            </label>
+                            <select
+                                id="jenis_jaminan"
+                                name="jenis_jaminan"
+                                class="form-select simpul-form-control @error('jenis_jaminan') is-invalid @enderror"
+                                required
+                            >
+                                <option value="KTP" @selected($selectedJaminan === 'KTP')>KTP</option>
+                                <option value="SIM" @selected($selectedJaminan === 'SIM')>SIM</option>
+                                <option value="KTM" @selected($selectedJaminan === 'KTM')>KTM</option>
+                                <option value="Lainnya" @selected($selectedJaminan === 'Lainnya')>Lainnya</option>
+                            </select>
+                            @error('jenis_jaminan')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        <div class="col-12 col-md-6 {{ $selectedJaminan !== 'Lainnya' ? 'd-none' : '' }}" id="jaminanLainnyaWrap">
+                            <label for="jaminan_lainnya" class="form-label simpul-form-label">
+                                Sebutkan Jenis Jaminan <span class="text-danger">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                id="jaminan_lainnya"
+                                name="jaminan_lainnya"
+                                value="{{ old('jaminan_lainnya') }}"
+                                class="form-control simpul-form-control @error('jaminan_lainnya') is-invalid @enderror"
+                                placeholder="Contoh: Kartu Pelajar / Surat Pengantar"
+                                maxlength="100"
+                            >
+                            @error('jaminan_lainnya')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
@@ -363,8 +470,33 @@
             if (submitBtn) submitBtn.disabled = false;
 
             durasiEl.textContent = diffDays + ' Hari';
-            totalEl.textContent = formatRupiah(totalHarian * diffDays);
+            const totalBiaya = totalHarian * diffDays;
+            const nominalDp = Math.ceil(totalBiaya * 0.5);
+            const sisaDp = Math.max(0, totalBiaya - nominalDp);
+            totalEl.textContent = formatRupiah(totalBiaya);
+
+            const dpEl = document.getElementById('nominalDpText');
+            const sisaDpEl = document.getElementById('nominalSisaDpText');
+            const lunasEl = document.getElementById('nominalLunasText');
+            if (dpEl) dpEl.textContent = formatRupiah(nominalDp);
+            if (sisaDpEl) sisaDpEl.textContent = formatRupiah(sisaDp);
+            if (lunasEl) lunasEl.textContent = formatRupiah(totalBiaya);
         };
+
+        // Toggle input jaminan lainnya
+        const jenisJaminanEl = document.getElementById('jenis_jaminan');
+        const jaminanLainnyaWrap = document.getElementById('jaminanLainnyaWrap');
+        const jaminanLainnyaInput = document.getElementById('jaminan_lainnya');
+        const syncJaminan = () => {
+            if (!jenisJaminanEl || !jaminanLainnyaWrap) return;
+            const isLainnya = jenisJaminanEl.value === 'Lainnya';
+            jaminanLainnyaWrap.classList.toggle('d-none', !isLainnya);
+            if (jaminanLainnyaInput) jaminanLainnyaInput.required = isLainnya;
+        };
+        if (jenisJaminanEl) {
+            jenisJaminanEl.addEventListener('change', syncJaminan);
+            syncJaminan();
+        }
 
         let endPicker = null;
         if (typeof flatpickr !== 'undefined') {

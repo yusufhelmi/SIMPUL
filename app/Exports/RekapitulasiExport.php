@@ -56,11 +56,15 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                     ->implode(', ');
 
                 $totalUnit = (int) $pinjam->detailPeminjamans->sum('jumlah');
+                $pjText = ! empty($pinjam->penanggung_jawab_nama)
+                    ? $pinjam->penanggung_jawab_nama.(! empty($pinjam->penanggung_jawab_kode) ? ' ('.$pinjam->penanggung_jawab_kode.')' : '')
+                    : '-';
 
                 return [
                     $index + 1,
                     $this->sanitizeCell($pinjam->kode_peminjaman),
                     $this->sanitizeCell($pinjam->nama_kegiatan),
+                    $this->sanitizeCell($pjText),
                     $this->sanitizeCell($pinjam->user?->name ?? '-'),
                     $this->sanitizeCell($pinjam->tanggal_pinjam?->format('Y-m-d') ?? '-'),
                     $this->sanitizeCell($pinjam->tanggal_kembali?->format('Y-m-d') ?? ($pinjam->tanggal_kembali_rencana?->format('Y-m-d') ?? '-')),
@@ -81,9 +85,30 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
 
             $isPemasukanSah = in_array((string) $sewa->status, $statusPemasukanSah, true);
             $nominalPengajuan = (float) ($sewa->total_biaya ?? 0);
-            $nominalEfektif = $isPemasukanSah ? $nominalPengajuan : 0.0;
-            $dendaEfektif = $isPemasukanSah ? (float) ($sewa->denda ?? 0) : 0.0;
-            $totalKeseluruhan = $nominalEfektif + $dendaEfektif;
+
+            if (! $isPemasukanSah) {
+                $pembayaranLabel = '-';
+                $diterima = 0.0;
+                $sisa = 0.0;
+                $dendaEfektif = 0.0;
+            } elseif ($sewa->status === 'selesai' || $sewa->status_pembayaran === 'lunas') {
+                $pembayaranLabel = 'Lunas';
+                $diterima = $nominalPengajuan;
+                $sisa = 0.0;
+                $dendaEfektif = (float) ($sewa->denda ?? 0);
+            } elseif ($sewa->status_pembayaran === 'dp') {
+                $pembayaranLabel = 'DP 50%';
+                $diterima = min($nominalPengajuan, (float) ($sewa->jumlah_dibayar ?? 0));
+                $sisa = max(0.0, $nominalPengajuan - $diterima);
+                $dendaEfektif = (float) ($sewa->denda ?? 0);
+            } else {
+                $pembayaranLabel = 'Belum Bayar';
+                $diterima = 0.0;
+                $sisa = $nominalPengajuan;
+                $dendaEfektif = (float) ($sewa->denda ?? 0);
+            }
+
+            $totalUangMasuk = $diterima + $dendaEfektif;
 
             return [
                 $index + 1,
@@ -94,11 +119,13 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 $this->sanitizeCell($sewa->tanggal_selesai?->format('Y-m-d') ?? '-'),
                 (int) ($sewa->durasi_hari ?? 0),
                 $this->sanitizeCell(ucfirst(str_replace('_', ' ', (string) $sewa->status))),
-                $nominalPengajuan,
-                $nominalEfektif,
+                $pembayaranLabel,
+                $isPemasukanSah ? $nominalPengajuan : 0.0,
+                $diterima,
+                $sisa,
                 $dendaEfektif,
                 $this->sanitizeCell($isPemasukanSah ? ($sewa->catatan_denda ?? '-') : '-'),
-                $totalKeseluruhan,
+                $totalUangMasuk,
             ];
         });
     }
@@ -129,7 +156,8 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 'No',
                 'Kode Peminjaman',
                 'Nama Kegiatan',
-                'Petugas / Peminjam',
+                'Penanggung Jawab',
+                'Petugas',
                 'Tanggal Pinjam',
                 'Tanggal Kembali',
                 'Detail Alat',
@@ -147,11 +175,13 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
             'Tanggal Selesai',
             'Durasi (Hari)',
             'Status',
-            'Nominal Pengajuan (Rp)',
-            'Total Biaya Efektif (Rp)',
+            'Pembayaran',
+            'Total Sewa (Rp)',
+            'Sewa Diterima (Rp)',
+            'Sisa Belum Lunas (Rp)',
             'Denda (Rp)',
             'Catatan Denda',
-            'Total Keseluruhan (Rp)',
+            'Total Uang Masuk (Rp)',
         ];
     }
 

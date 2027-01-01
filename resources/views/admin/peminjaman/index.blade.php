@@ -111,6 +111,7 @@
                     <thead>
                         <tr>
                             <th>Nama Kegiatan</th>
+                            <th>Penanggung Jawab</th>
                             <th>Alat Dipinjam</th>
                             <th>Tgl Pinjam / Kembali</th>
                             <th>Status</th>
@@ -134,6 +135,14 @@
                                 <td>
                                     <div class="fw-bold" style="color: var(--simpul-text);">{{ $item->nama_kegiatan }}</div>
                                     <div class="text-muted" style="font-size: 0.74rem;">{{ $item->kode_peminjaman }}</div>
+                                </td>
+                                <td>
+                                    @if (! empty($item->penanggung_jawab_nama))
+                                        <div class="fw-semibold small" style="color: var(--simpul-text);">{{ $item->penanggung_jawab_nama }}</div>
+                                        <div class="text-muted" style="font-size: 0.74rem;">{{ $item->penanggung_jawab_kode ?: '-' }}</div>
+                                    @else
+                                        <span class="small text-muted">-</span>
+                                    @endif
                                 </td>
                                 <td style="color: var(--simpul-text-muted);">
                                     {{ $firstNamaAlat }} ({{ $firstJumlah }} unit{!! $firstKembali > 0 && $firstKembali < $firstJumlah ? ' &bull; kembali ' . $firstKembali : '' !!})@if ($extraCount > 0), <span class="fw-medium">+ {{ $extraCount }} alat lain</span>@endif
@@ -166,7 +175,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="text-center py-5">
+                                <td colspan="6" class="text-center py-5">
                                     @if ($totalSemuaRiwayat === 0)
                                         <div class="simpul-empty-icon mx-auto mb-3">
                                             <i class="bi bi-arrow-left-right"></i>

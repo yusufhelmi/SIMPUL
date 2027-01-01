@@ -82,27 +82,41 @@
         </div>
 
         <div class="row g-3 small pt-3 border-top" style="border-color: var(--simpul-callout-border) !important;">
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-4 col-lg-2">
                 <div class="text-muted mb-1">Dicatat Oleh</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">{{ $peminjaman->user?->name ?? '—' }}</div>
             </div>
 
-            <div class="col-6 col-md-3">
+            <div class="col-6 col-md-8 col-lg-4">
+                <div class="text-muted mb-1">Penanggung Jawab</div>
+                @if (! empty($peminjaman->penanggung_jawab_nama))
+                    <div class="fw-bold" style="color: var(--simpul-text);">
+                        {{ $peminjaman->penanggung_jawab_nama }}
+                        @if (! empty($peminjaman->penanggung_jawab_kode))
+                            <span class="fw-normal text-muted">({{ $peminjaman->penanggung_jawab_kode }})</span>
+                        @endif
+                    </div>
+                @else
+                    <div class="text-muted">-</div>
+                @endif
+            </div>
+
+            <div class="col-4 col-md-4 col-lg-2">
                 <div class="text-muted mb-1">Tanggal Pinjam</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
                     {{ $peminjaman->tanggal_pinjam?->format('d-m-Y') ?? '—' }}
                 </div>
             </div>
 
-            <div class="col-6 col-md-3">
+            <div class="col-4 col-md-4 col-lg-2">
                 <div class="text-muted mb-1">Rencana Kembali</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
                     {{ $peminjaman->tanggal_kembali_rencana?->format('d-m-Y') ?? '—' }}
                 </div>
             </div>
 
-            <div class="col-6 col-md-3">
-                <div class="text-muted mb-1">Tanggal Kembali Aktual</div>
+            <div class="col-4 col-md-4 col-lg-2">
+                <div class="text-muted mb-1">Kembali Aktual</div>
                 <div class="fw-bold" style="color: var(--simpul-text);">
                     {{ $peminjaman->tanggal_kembali?->format('d-m-Y') ?? '—' }}
                 </div>

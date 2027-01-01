@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Laravel\Socialite\Facades\Socialite;
 use Throwable;
@@ -86,51 +85,52 @@ class AuthController extends Controller
         $request->validate([
             'login' => ['required', 'string'],
             'password' => ['required', 'string'],
-            'login_role' => ['required', 'string', Rule::in(['public', 'admin', 'super_admin'])],
         ], [
             'login.required' => 'Username atau email wajib diisi.',
             'password.required' => 'Kata sandi wajib diisi.',
-            'login_role.required' => 'Pilihan menu login wajib ditentukan.',
-            'login_role.in' => 'Pilihan menu login tidak valid.',
         ]);
 
         $loginInput = trim((string) $request->input('login'));
-        $loginRole = (string) $request->input('login_role');
         $throttleKey = $this->throttleKey($loginInput, $request->ip());
 
         if (RateLimiter::tooManyAttempts($throttleKey, 3)) {
             $seconds = RateLimiter::availableIn($throttleKey);
 
             return back()
-                ->withInput($request->only('login', 'login_role'))
+                ->withInput($request->only('login', 'remember'))
                 ->withErrors([
                     'login' => "Terlalu banyak percobaan login yang gagal. Silakan coba lagi dalam {$seconds} detik.",
                 ]);
         }
 
         $fieldType = filter_var($loginInput, FILTER_VALIDATE_EMAIL) ? 'email' : 'username';
-        $user = User::where($fieldType, $loginInput)->first();
+        $credentials = [
+            $fieldType => $loginInput,
+            'password' => (string) $request->input('password'),
+        ];
 
-        if (! $user || empty($user->password) || ! Hash::check((string) $request->input('password'), $user->password)) {
+        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::hit($throttleKey, 300);
 
             return back()
-                ->withInput($request->only('login', 'login_role'))
+                ->withInput($request->only('login', 'remember'))
                 ->withErrors([
                     'login' => 'Username/email atau kata sandi yang Anda masukkan salah.',
                 ]);
         }
 
-        if ($user->role !== $loginRole) {
+        $user = Auth::user();
+        if (! ($user->aktif ?? true)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
             return back()
-                ->withInput($request->only('login', 'login_role'))
-                ->withErrors([
-                    'login_role' => 'Akun ini tidak memiliki akses pada menu login ini. Silakan masuk melalui pilihan login yang sesuai.',
-                ]);
+                ->withInput($request->only('login'))
+                ->with('error', 'Akun Anda sedang dinonaktifkan. Hubungi SuperAdmin.');
         }
 
         RateLimiter::clear($throttleKey);
-        Auth::login($user, $request->boolean('remember'));
         $request->session()->regenerate();
 
         return $this->redirectByRole($user);
@@ -161,6 +161,12 @@ class AuthController extends Controller
                     return redirect()
                         ->route('login')
                         ->with('error', 'Akun pengelola (Admin/Super Admin) wajib login menggunakan email/username dan password.');
+                }
+
+                if (! ($user->aktif ?? true)) {
+                    return redirect()
+                        ->route('login')
+                        ->with('error', 'Akun Anda sedang dinonaktifkan. Hubungi SuperAdmin.');
                 }
 
                 if (empty($user->google_id)) {
