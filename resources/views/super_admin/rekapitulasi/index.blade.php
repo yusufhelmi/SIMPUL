@@ -152,9 +152,15 @@
             </div>
             <div class="col-6 col-xl-3">
                 <div class="simpul-admin-stat-card">
-                    <p class="simpul-admin-stat-label">Unit Keluar / Terpakai</p>
+                    <p class="simpul-admin-stat-label">Unit Keluar / Non-Tersedia</p>
                     <p class="simpul-admin-stat-value">{{ $summary['total_terpakai'] ?? 0 }}</p>
-                    <p class="simpul-admin-stat-caption">Selisih stok total &amp; tersedia</p>
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                        <span class="simpul-admin-badge simpul-admin-badge--dipinjam" style="font-size: 0.65rem; padding: 0.14rem 0.45rem;">Sewa: {{ $summary['total_disewa'] ?? 0 }}</span>
+                        <span class="simpul-admin-badge simpul-admin-badge--dipinjam" style="font-size: 0.65rem; padding: 0.14rem 0.45rem;">Pinjam: {{ $summary['total_dipinjam'] ?? 0 }}</span>
+                        <span class="simpul-admin-badge simpul-admin-badge--muted" style="font-size: 0.65rem; padding: 0.14rem 0.45rem;">Mnt: {{ $summary['total_maintenance'] ?? 0 }}</span>
+                        <span class="simpul-admin-badge simpul-admin-badge--rusak" style="font-size: 0.65rem; padding: 0.14rem 0.45rem;">Rusak: {{ $summary['total_rusak'] ?? 0 }}</span>
+                        <span class="simpul-admin-badge simpul-admin-badge--rusak" style="font-size: 0.65rem; padding: 0.14rem 0.45rem;">Hilang: {{ $summary['total_hilang'] ?? 0 }}</span>
+                    </div>
                 </div>
             </div>
         @elseif ($jenisLaporan === 'peminjaman')
@@ -243,8 +249,9 @@
                             <th>Kategori / Paket</th>
                             <th>Kondisi</th>
                             <th class="text-end">Harga Sewa</th>
-                            <th class="text-center">Stok Total</th>
-                            <th class="text-center">Stok Tersedia</th>
+                            <th class="text-center">Total</th>
+                            <th class="text-center">Tersedia</th>
+                            <th class="text-center">Rincian Status Unit</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -256,6 +263,14 @@
                                 ];
                                 $satuanLabel = $alat->satuan ?: 'unit';
                                 $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
+                                $hasUnitsRow = (int) ($alat->units_total_count ?? 0) > 0;
+                                $rowTotal = $hasUnitsRow ? (int) $alat->units_total_count : (int) $alat->stok_total;
+                                $rowTersedia = $hasUnitsRow ? (int) $alat->units_tersedia_count : (int) $alat->stok_tersedia;
+                                $rDisewa = (int) ($alat->units_disewa_count ?? 0);
+                                $rDipinjam = (int) ($alat->units_dipinjam_count ?? 0);
+                                $rMnt = (int) ($alat->units_maintenance_count ?? 0);
+                                $rRusak = (int) ($alat->units_rusak_count ?? 0);
+                                $rHilang = (int) ($alat->units_hilang_count ?? 0);
                             @endphp
                             <tr>
                                 <td><code>{{ $alat->kode_alat }}</code></td>
@@ -280,12 +295,25 @@
                                         Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}
                                     @endif
                                 </td>
-                                <td class="text-center text-nowrap">{{ $alat->stok_total }} {{ $satuanLabel }}</td>
-                                <td class="text-center fw-bold text-nowrap {{ $alat->stok_tersedia <= 0 ? 'text-danger' : '' }}">{{ $alat->stok_tersedia }} {{ $satuanLabel }}</td>
+                                <td class="text-center text-nowrap">{{ $rowTotal }} {{ $satuanLabel }}</td>
+                                <td class="text-center fw-bold text-nowrap {{ $rowTersedia <= 0 ? 'text-danger' : '' }}">{{ $rowTersedia }} {{ $satuanLabel }}</td>
+                                <td class="text-center">
+                                    @if ($rDisewa + $rDipinjam + $rMnt + $rRusak + $rHilang > 0)
+                                        <div class="d-flex flex-wrap justify-content-center gap-1" style="font-size: 0.7rem;">
+                                            @if ($rDisewa > 0)<span class="simpul-admin-badge simpul-admin-badge--dipinjam">Sewa: {{ $rDisewa }}</span>@endif
+                                            @if ($rDipinjam > 0)<span class="simpul-admin-badge simpul-admin-badge--dipinjam">Pinjam: {{ $rDipinjam }}</span>@endif
+                                            @if ($rMnt > 0)<span class="simpul-admin-badge simpul-admin-badge--muted">Mnt: {{ $rMnt }}</span>@endif
+                                            @if ($rRusak > 0)<span class="simpul-admin-badge simpul-admin-badge--rusak">Rusak: {{ $rRusak }}</span>@endif
+                                            @if ($rHilang > 0)<span class="simpul-admin-badge simpul-admin-badge--rusak">Hilang: {{ $rHilang }}</span>@endif
+                                        </div>
+                                    @else
+                                        <span class="small text-muted">—</span>
+                                    @endif
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="text-center py-5">
+                                <td colspan="9" class="text-center py-5">
                                     <div class="simpul-empty-icon mx-auto"><i class="bi bi-file-earmark-bar-graph"></i></div>
                                     <p class="fw-semibold mb-0" style="color: var(--simpul-text);">Data rekapitulasi tidak ditemukan</p>
                                 </td>
@@ -314,6 +342,12 @@
                                 $itemText = $pinjam->detailPeminjamans
                                     ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                                     ->implode(', ');
+                                $pinjamUnitCodes = $pinjam->detailPeminjamans
+                                    ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                                    ->values();
+                                $pinjamUnitStr = $pinjamUnitCodes->isNotEmpty()
+                                    ? $pinjamUnitCodes->take(6)->implode(', ').($pinjamUnitCodes->count() > 6 ? ' (+'.($pinjamUnitCodes->count() - 6).' lainnya)' : '')
+                                    : '';
                                 $pjText = ! empty($pinjam->penanggung_jawab_nama)
                                     ? $pinjam->penanggung_jawab_nama.(! empty($pinjam->penanggung_jawab_kode) ? ' ('.$pinjam->penanggung_jawab_kode.')' : '')
                                     : '-';
@@ -328,7 +362,12 @@
                                     s.d.
                                     {{ $pinjam->tanggal_kembali?->format('Y-m-d') ?? ($pinjam->tanggal_kembali_rencana?->format('Y-m-d') ?? '-') }}
                                 </td>
-                                <td style="max-width: 260px;">{{ $itemText !== '' ? $itemText : '-' }}</td>
+                                <td style="max-width: 260px;">
+                                    <div>{{ $itemText !== '' ? $itemText : '-' }}</div>
+                                    @if ($pinjamUnitStr !== '')
+                                        <div class="small text-muted font-monospace mt-1" style="font-size: 0.71rem;">Unit: {{ $pinjamUnitStr }}</div>
+                                    @endif
+                                </td>
                                 <td>
                                     <span class="simpul-admin-badge {{ $badge['class'] }}">{{ $badge['label'] }}</span>
                                 </td>
@@ -391,7 +430,19 @@
                                 }
                             @endphp
                             <tr>
-                                <td><code>#{{ $sewa->kode_transaksi }}</code></td>
+                                <td>
+                                    <code>#{{ $sewa->kode_transaksi }}</code>
+                                    @php
+                                        $sewaUnitCodes = $sewa->detailPenyewaans
+                                            ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                                            ->values();
+                                    @endphp
+                                    @if ($sewaUnitCodes->isNotEmpty())
+                                        <div class="small text-muted font-monospace" style="font-size: 0.68rem;">
+                                            {{ $sewaUnitCodes->take(5)->implode(', ') }}@if ($sewaUnitCodes->count() > 5) (+{{ $sewaUnitCodes->count() - 5 }})@endif
+                                        </div>
+                                    @endif
+                                </td>
                                 <td class="fw-semibold">{{ $sewa->user?->name ?? '-' }}</td>
                                 <td class="text-nowrap small">
                                     {{ $sewa->tanggal_mulai?->format('Y-m-d') }} s.d. {{ $sewa->tanggal_selesai?->format('Y-m-d') }}

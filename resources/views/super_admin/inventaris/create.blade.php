@@ -86,6 +86,25 @@
                             @enderror
                         </div>
 
+                        <div class="col-12 col-md-4">
+                            <label for="prefix_kode" class="simpul-form-label">Prefix Kode Unit</label>
+                            <input
+                                type="text"
+                                id="prefix_kode"
+                                name="prefix_kode"
+                                value="{{ old('prefix_kode') }}"
+                                maxlength="20"
+                                class="form-control simpul-form-control @error('prefix_kode') is-invalid @enderror"
+                                placeholder="Contoh: TND"
+                            >
+                            <div class="form-text small" style="color: var(--simpul-text-muted);">
+                                Opsional. Otomatis membuat ID unit seperti TND-01, TND-02, dst.
+                            </div>
+                            @error('prefix_kode')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
                         <div class="col-12 col-md-6">
                             <label for="peruntukan" class="simpul-form-label">Peruntukan <span class="text-danger">*</span></label>
                             <select

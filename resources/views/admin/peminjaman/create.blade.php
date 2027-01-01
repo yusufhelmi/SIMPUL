@@ -2,6 +2,42 @@
 
 @section('title', 'Catat Peminjaman Barang')
 
+@push('styles')
+    <style>
+        .simpul-unit-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+            gap: 0.35rem;
+            max-height: 170px;
+            overflow-y: auto;
+            padding: 0.5rem;
+            border-radius: 8px;
+            background-color: var(--simpul-surface);
+            border: 1px solid var(--simpul-border);
+        }
+
+        .simpul-unit-check-item {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.28rem 0.45rem;
+            border-radius: 6px;
+            border: 1px solid var(--simpul-border);
+            font-family: var(--bs-font-monospace);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            background-color: var(--simpul-surface);
+        }
+
+        .simpul-unit-check-item:has(input:checked) {
+            background-color: #f4ebe2;
+            border-color: var(--simpul-primary);
+            color: var(--simpul-primary);
+        }
+    </style>
+@endpush
+
 @section('content')
     @php
         $today = now()->toDateString();
@@ -75,12 +111,17 @@
                                 @foreach ($cartItems as $idx => $cartItem)
                                     @php
                                         $alat = $cartItem->peralatan;
+                                        $pid = (int) $alat->id;
                                         $stok = (int) ($alat->stok_tersedia ?? 0);
                                         $valQty = (int) old("items.$idx.jumlah", $cartItem->jumlah);
+                                        $hasUnits = (bool) ($hasUnitsByAlat[$pid] ?? false);
+                                        $availUnits = $availableUnitsByAlat[$pid] ?? [];
+                                        $oldUnitIds = array_map('intval', (array) old("items.$idx.unit_ids", []));
                                     @endphp
                                     <div
-                                        class="rounded-3 p-3 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 multi-item-row"
+                                        class="rounded-3 p-3 multi-item-row"
                                         style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);"
+                                        data-idx="{{ $idx }}"
                                         data-name="{{ $alat->nama_alat }}"
                                         data-kode="{{ $alat->kode_alat }}"
                                         data-kategori="{{ $alat->kategori->nama_kategori ?? 'Umum' }}"
@@ -88,33 +129,91 @@
                                         <input type="hidden" name="items[{{ $idx }}][keranjang_id]" value="{{ $cartItem->id }}">
                                         <input type="hidden" name="items[{{ $idx }}][peralatan_id]" value="{{ $alat->id }}">
 
-                                        <div class="min-w-0">
-                                            <div class="small text-muted" style="font-size: 0.74rem;">
-                                                {{ $alat->kode_alat }} &bull; {{ $alat->kategori->nama_kategori ?? 'Umum' }}
+                                        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
+                                            <div class="min-w-0">
+                                                <div class="small text-muted" style="font-size: 0.74rem;">
+                                                    {{ $alat->kode_alat }} &bull; {{ $alat->kategori->nama_kategori ?? 'Umum' }}
+                                                </div>
+                                                <div class="fw-bold" style="color: var(--simpul-text);">
+                                                    {{ $alat->nama_alat }}
+                                                </div>
+                                                <div class="small {{ $stok > 0 ? 'text-success' : 'text-danger' }} fw-medium" style="font-size: 0.76rem;">
+                                                    Tersedia: {{ $stok }} {{ $alat->satuan ?: 'unit' }}
+                                                </div>
                                             </div>
-                                            <div class="fw-bold" style="color: var(--simpul-text);">
-                                                {{ $alat->nama_alat }}
-                                            </div>
-                                            <div class="small {{ $stok > 0 ? 'text-success' : 'text-danger' }} fw-medium" style="font-size: 0.76rem;">
-                                                Tersedia: {{ $stok }} unit
+
+                                            <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                                                <label for="multi-qty-{{ $idx }}" class="small fw-semibold mb-0">Jumlah:</label>
+                                                <input
+                                                    type="number"
+                                                    id="multi-qty-{{ $idx }}"
+                                                    name="items[{{ $idx }}][jumlah]"
+                                                    value="{{ $valQty }}"
+                                                    min="1"
+                                                    max="{{ max(1, $stok) }}"
+                                                    class="form-control simpul-form-control multi-qty-input py-1 px-2"
+                                                    style="width: 84px;"
+                                                    required
+                                                >
+                                                <span class="small text-muted">{{ $alat->satuan ?: 'unit' }}</span>
                                             </div>
                                         </div>
 
-                                        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                                            <label for="multi-qty-{{ $idx }}" class="small fw-semibold mb-0">Jumlah:</label>
-                                            <input
-                                                type="number"
-                                                id="multi-qty-{{ $idx }}"
-                                                name="items[{{ $idx }}][jumlah]"
-                                                value="{{ $valQty }}"
-                                                min="1"
-                                                max="{{ max(1, $stok) }}"
-                                                class="form-control simpul-form-control multi-qty-input py-1 px-2"
-                                                style="width: 84px;"
-                                                required
-                                            >
-                                            <span class="small text-muted">unit</span>
-                                        </div>
+                                        @if ($hasUnits)
+                                            <div class="mt-2 pt-2 border-top" style="border-color: var(--simpul-callout-border) !important;">
+                                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                                    <span class="small multi-unit-summary" data-idx="{{ $idx }}" style="color: var(--simpul-text-muted); font-size: 0.75rem;">
+                                                        @if (! empty($oldUnitIds))
+                                                            {{ count($oldUnitIds) }} ID unit dipilih manual
+                                                        @else
+                                                            <i class="bi bi-magic me-1"></i>ID unit otomatis dipilih saat disimpan
+                                                        @endif
+                                                    </span>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-link btn-sm p-0 text-decoration-underline"
+                                                            data-bs-toggle="collapse"
+                                                            data-bs-target="#multiUnitCollapse-{{ $idx }}"
+                                                            style="color: var(--simpul-primary); font-size: 0.76rem;"
+                                                        >
+                                                            Pilih / ubah ID unit
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            class="btn btn-sm btn-simpul-outline py-0 px-2 btn-reset-unit-auto"
+                                                            data-scope="multi-{{ $idx }}"
+                                                            style="font-size: 0.72rem;"
+                                                        >
+                                                            Otomatis
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <div class="collapse mt-2 {{ ! empty($oldUnitIds) ? 'show' : '' }}" id="multiUnitCollapse-{{ $idx }}">
+                                                    <div class="simpul-unit-picker-grid">
+                                                        @foreach ($availUnits as $u)
+                                                            <label class="simpul-unit-check-item">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    class="form-check-input m-0 optional-unit-cb"
+                                                                    name="items[{{ $idx }}][unit_ids][]"
+                                                                    value="{{ $u['id'] }}"
+                                                                    data-scope="multi-{{ $idx }}"
+                                                                    data-idx="{{ $idx }}"
+                                                                    data-kode="{{ $u['kode_unit'] }}"
+                                                                    @checked(in_array((int) $u['id'], $oldUnitIds, true))
+                                                                >
+                                                                <span>{{ $u['kode_unit'] }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                    <div class="small mt-1" style="color: var(--simpul-text-muted); font-size: 0.72rem;">
+                                                        Kosongkan semua centang agar sistem memilih otomatis, atau centang tepat sesuai jumlah dipinjam.
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        @endif
                                     </div>
                                 @endforeach
                             </div>
@@ -192,6 +291,40 @@
                                     @error('jumlah')
                                         <div class="invalid-feedback">{{ $message }}</div>
                                     @enderror
+                                </div>
+                            </div>
+
+                            {{-- Opsi collapsible Pilih / ubah ID unit (mode single) --}}
+                            <div id="singleUnitPickerWrap" class="rounded-3 p-3 mb-3 d-none" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <span class="small" id="singleUnitSummary" style="color: var(--simpul-text-muted); font-size: 0.76rem;">
+                                        <i class="bi bi-magic me-1"></i>ID unit otomatis dipilih saat disimpan
+                                    </span>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <button
+                                            type="button"
+                                            class="btn btn-link btn-sm p-0 text-decoration-underline"
+                                            data-bs-toggle="collapse"
+                                            data-bs-target="#singleUnitCollapse"
+                                            style="color: var(--simpul-primary); font-size: 0.76rem;"
+                                        >
+                                            Pilih / ubah ID unit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            class="btn btn-sm btn-simpul-outline py-0 px-2"
+                                            id="btnSingleUnitAuto"
+                                            style="font-size: 0.72rem;"
+                                        >
+                                            Otomatis
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="collapse mt-2" id="singleUnitCollapse">
+                                    <div class="simpul-unit-picker-grid" id="singleUnitGrid"></div>
+                                    <div class="small mt-1" style="color: var(--simpul-text-muted); font-size: 0.72rem;">
+                                        Kosongkan semua centang agar sistem memilih otomatis, atau centang tepat sesuai jumlah dipinjam.
+                                    </div>
                                 </div>
                             </div>
 
@@ -402,6 +535,9 @@
             'nama' => $i->nama,
         ];
     })->values()->all();
+    $singleUnitsMap = $availableUnitsByAlat ?? [];
+    $singleHasUnitsMap = $hasUnitsByAlat ?? [];
+    $oldSingleUnitIds = array_map('intval', (array) old('unit_ids', []));
 @endphp
 <script>
     document.addEventListener('DOMContentLoaded', function () {
@@ -472,9 +608,79 @@
                 if (sumJumlah) sumJumlah.textContent = `${qtyInput?.value || 0} unit`;
             };
 
-            if (selectAlat) selectAlat.addEventListener('change', syncSingle);
+            const singleUnitsMap = @json($singleUnitsMap);
+            const singleHasUnitsMap = @json($singleHasUnitsMap);
+            const oldSingleUnitIds = @json($oldSingleUnitIds);
+            const singleUnitWrap = document.getElementById('singleUnitPickerWrap');
+            const singleUnitGrid = document.getElementById('singleUnitGrid');
+            const singleUnitSummary = document.getElementById('singleUnitSummary');
+            const btnSingleUnitAuto = document.getElementById('btnSingleUnitAuto');
+
+            const refreshSingleUnitSummary = () => {
+                if (!singleUnitSummary || !singleUnitGrid) return;
+                const checked = Array.from(singleUnitGrid.querySelectorAll('input:checked'));
+                if (checked.length === 0) {
+                    singleUnitSummary.innerHTML = '<i class="bi bi-magic me-1"></i>ID unit otomatis dipilih saat disimpan';
+                } else {
+                    const codes = checked.map((cb) => cb.dataset.kode || cb.value);
+                    const shown = codes.slice(0, 6).join(', ');
+                    const extra = codes.length > 6 ? ` (+${codes.length - 6} lainnya)` : '';
+                    singleUnitSummary.innerHTML = `<strong style="color: var(--simpul-primary);">${checked.length} dipilih manual:</strong> <code>${shown}</code>${extra}`;
+                }
+            };
+
+            const renderSingleUnits = (pid, preserveOld) => {
+                if (!singleUnitWrap || !singleUnitGrid) return;
+                const hasUnits = !!singleHasUnitsMap[pid];
+                const units = Array.isArray(singleUnitsMap[pid]) ? singleUnitsMap[pid] : [];
+
+                if (!hasUnits || units.length === 0) {
+                    singleUnitWrap.classList.add('d-none');
+                    singleUnitGrid.innerHTML = '';
+                    return;
+                }
+
+                singleUnitWrap.classList.remove('d-none');
+                singleUnitGrid.innerHTML = '';
+                units.forEach((u) => {
+                    const label = document.createElement('label');
+                    label.className = 'simpul-unit-check-item';
+                    const cb = document.createElement('input');
+                    cb.type = 'checkbox';
+                    cb.className = 'form-check-input m-0';
+                    cb.name = 'unit_ids[]';
+                    cb.value = String(u.id);
+                    cb.dataset.kode = u.kode_unit;
+                    if (preserveOld && oldSingleUnitIds.includes(Number(u.id))) {
+                        cb.checked = true;
+                    }
+                    cb.addEventListener('change', refreshSingleUnitSummary);
+                    const span = document.createElement('span');
+                    span.textContent = u.kode_unit;
+                    label.appendChild(cb);
+                    label.appendChild(span);
+                    singleUnitGrid.appendChild(label);
+                });
+                refreshSingleUnitSummary();
+            };
+
+            if (btnSingleUnitAuto) {
+                btnSingleUnitAuto.addEventListener('click', () => {
+                    if (!singleUnitGrid) return;
+                    singleUnitGrid.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+                        cb.checked = false;
+                    });
+                    refreshSingleUnitSummary();
+                });
+            }
+
+            if (selectAlat) selectAlat.addEventListener('change', () => {
+                syncSingle();
+                renderSingleUnits(selectAlat.value, false);
+            });
             if (qtyInput) qtyInput.addEventListener('input', syncSingle);
             syncSingle();
+            if (selectAlat) renderSingleUnits(selectAlat.value, true);
         } else {
             const rows = Array.from(document.querySelectorAll('.multi-item-row'));
             const listWrap = document.getElementById('summaryMultiList');
@@ -514,6 +720,39 @@
                 input.addEventListener('input', syncMulti);
             });
             syncMulti();
+
+            const refreshMultiUnitSummary = (idx) => {
+                const el = document.querySelector(`.multi-unit-summary[data-idx="${idx}"]`);
+                if (!el) return;
+                const checked = Array.from(document.querySelectorAll(`.optional-unit-cb[data-idx="${idx}"]:checked`));
+                if (checked.length === 0) {
+                    el.innerHTML = '<i class="bi bi-magic me-1"></i>ID unit otomatis dipilih saat disimpan';
+                } else {
+                    const codes = checked.map((cb) => cb.dataset.kode || cb.value);
+                    const shown = codes.slice(0, 6).join(', ');
+                    const extra = codes.length > 6 ? ` (+${codes.length - 6} lainnya)` : '';
+                    el.innerHTML = `<strong style="color: var(--simpul-primary);">${checked.length} dipilih manual:</strong> <code>${shown}</code>${extra}`;
+                }
+            };
+
+            document.querySelectorAll('.optional-unit-cb').forEach((cb) => {
+                cb.addEventListener('change', () => refreshMultiUnitSummary(cb.dataset.idx));
+            });
+
+            document.querySelectorAll('.btn-reset-unit-auto').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const scope = btn.dataset.scope;
+                    const cbs = Array.from(document.querySelectorAll(`.optional-unit-cb[data-scope="${scope}"]`));
+                    cbs.forEach((cb) => {
+                        cb.checked = false;
+                    });
+                    if (cbs.length > 0) refreshMultiUnitSummary(cbs[0].dataset.idx);
+                });
+            });
+
+            rows.forEach((row) => {
+                refreshMultiUnitSummary(row.dataset.idx);
+            });
         }
 
         // Sinkronisasi dua arah Nama <-> ID Instruktur Racana

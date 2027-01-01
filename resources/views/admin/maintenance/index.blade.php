@@ -13,8 +13,9 @@
 
         $editAction = $isEditActive ? route($routePrefix.'.update', $selectedMaintenance) : '#';
         $editLabel = $isEditActive
-            ? ($selectedMaintenance->peralatan?->kode_alat ?? '-') . ' — ' . ($selectedMaintenance->peralatan?->nama_alat ?? 'Peralatan') . ' (' . $selectedMaintenance->jumlah . ' unit • ' . $selectedMaintenance->kode_maintenance . ')'
+            ? ($selectedMaintenance->peralatan?->kode_alat ?? '-') . ' — ' . ($selectedMaintenance->peralatan?->nama_alat ?? 'Peralatan') . ($selectedMaintenance->unitPeralatan ? ' [' . $selectedMaintenance->unitPeralatan->kode_unit . ']' : ' (' . $selectedMaintenance->jumlah . ' unit)') . ' • ' . $selectedMaintenance->kode_maintenance
             : '';
+        $editHasUnit = $isEditActive && $selectedMaintenance->unit_peralatan_id !== null;
         $editStatus = $isUpdateValidation
             ? old('status_kondisi', $selectedMaintenance?->status_kondisi)
             : ($selectedMaintenance?->status_kondisi ?? 'sedang_diperbaiki');
@@ -136,10 +137,12 @@
                         @php
                             $alat = $item->peralatan;
                             $isSelesai = $item->status_kondisi === 'selesai_diperbaiki';
+                            $selectedLabel = ($alat?->kode_alat ?? '-') . ' — ' . ($alat?->nama_alat ?? 'Peralatan') . ($item->unitPeralatan ? ' [' . $item->unitPeralatan->kode_unit . ']' : ' (' . $item->jumlah . ' unit)') . ' • ' . $item->kode_maintenance;
                             $confirmDeleteText = $isSelesai
                                 ? 'Hapus riwayat maintenance ' . $item->kode_maintenance . '? Status sudah selesai sehingga stok tidak berubah.'
-                                : 'Hapus data maintenance ' . $item->kode_maintenance . '? Karena status belum selesai, stok katalog publik akan otomatis dikembalikan sebanyak ' . $item->jumlah . ' unit.';
-                            $selectedLabel = ($alat?->kode_alat ?? '-') . ' — ' . ($alat?->nama_alat ?? 'Peralatan') . ' (' . $item->jumlah . ' unit • ' . $item->kode_maintenance . ')';
+                                : ($item->unitPeralatan
+                                    ? 'Hapus data maintenance ' . $item->kode_maintenance . '? Unit ' . $item->unitPeralatan->kode_unit . ' akan dikembalikan ke status tersedia.'
+                                    : 'Hapus data maintenance ' . $item->kode_maintenance . '? Karena status belum selesai, stok katalog publik akan otomatis dikembalikan sebanyak ' . $item->jumlah . ' unit.');
                         @endphp
                         <tr>
                             <td style="min-width: 210px;">
@@ -149,6 +152,11 @@
                                 <div class="fw-bold" style="color: var(--simpul-text);">
                                     {{ $alat?->nama_alat ?? 'Peralatan' }}
                                 </div>
+                                @if ($item->unitPeralatan)
+                                    <span class="badge rounded-pill mt-1 font-monospace" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border); color: var(--simpul-primary); font-size: 0.72rem;">
+                                        <i class="bi bi-upc-scan me-1"></i>{{ $item->unitPeralatan->kode_unit }}
+                                    </span>
+                                @endif
                                 @if ($item->peminjaman_internal_id)
                                     <span class="badge rounded-pill mt-1" style="background-color: var(--simpul-admin-pill-amber-bg); color: var(--simpul-admin-pill-amber-text); font-size: 0.68rem;">
                                         Dari Pengembalian
@@ -182,6 +190,8 @@
                                         data-action="{{ route($routePrefix.'.update', $item) }}"
                                         data-label="{{ $selectedLabel }}"
                                         data-status="{{ $item->status_kondisi }}"
+                                        data-has-unit="{{ $item->unit_peralatan_id ? '1' : '0' }}"
+                                        data-kode-unit="{{ $item->unitPeralatan?->kode_unit ?? '' }}"
                                         data-qty="{{ $item->jumlah }}"
                                         data-mulai="{{ $item->tanggal_mulai?->format('Y-m-d') ?? '' }}"
                                         data-selesai="{{ $item->tanggal_selesai?->format('Y-m-d') ?? '' }}"
@@ -282,6 +292,8 @@
             <input type="hidden" name="form_type" value="update">
             <input type="hidden" name="edit_id" id="updEditId" value="{{ $selectedMaintenance?->id ?? '' }}">
             <input type="hidden" id="updOriginalStatus" value="{{ $selectedMaintenance?->status_kondisi ?? '' }}">
+            <input type="hidden" id="updHasUnitHidden" value="{{ $editHasUnit ? '1' : '0' }}">
+            <input type="hidden" id="updKodeUnitHidden" value="{{ $selectedMaintenance?->unitPeralatan?->kode_unit ?? '' }}">
             <input type="hidden" id="updQtyHidden" value="{{ $selectedMaintenance?->jumlah ?? 0 }}">
 
             <div class="mb-3">
@@ -309,6 +321,14 @@
                     <option value="rusak" {{ $editStatus === 'rusak' ? 'selected' : '' }}>Rusak</option>
                     <option value="sedang_diperbaiki" {{ $editStatus === 'sedang_diperbaiki' ? 'selected' : '' }}>Sedang Diperbaiki</option>
                     <option value="selesai_diperbaiki" {{ $editStatus === 'selesai_diperbaiki' ? 'selected' : '' }}>Selesai Diperbaiki</option>
+                </select>
+            </div>
+
+            <div id="updHasilAkhirGroup" class="mb-3 d-none">
+                <label for="updHasilAkhir" class="form-label simpul-form-label">Hasil Akhir Unit</label>
+                <select id="updHasilAkhir" name="hasil_akhir" class="form-select simpul-form-control">
+                    <option value="baik" @selected(old('hasil_akhir', 'baik') === 'baik')>Berhasil Diperbaiki — Kembali Tersedia (Baik)</option>
+                    <option value="rusak_permanen" @selected(old('hasil_akhir') === 'rusak_permanen')>Gagal Diperbaiki — Tandai Rusak Permanen</option>
                 </select>
             </div>
 
@@ -382,128 +402,156 @@
 
     {{-- Modal + Tambah Data (Manual) --}}
     <div class="modal fade" id="modalTambahMaintenance" tabindex="-1" aria-labelledby="modalTambahMaintenanceLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-            <div class="modal-content rounded-4 border" style="border-color: var(--simpul-border) !important;">
-                <form method="POST" action="{{ route($routePrefix.'.store') }}" id="formTambahMaintenance">
-                    @csrf
-                    <input type="hidden" name="form_type" value="create">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <form
+                method="POST"
+                action="{{ route($routePrefix.'.store') }}"
+                id="formTambahMaintenance"
+                class="modal-content rounded-4 border"
+                style="border-color: var(--simpul-border) !important; max-height: min(90dvh, calc(100vh - 2rem)); display: flex; flex-direction: column; overflow: hidden;"
+            >
+                @csrf
+                <input type="hidden" name="form_type" value="create">
 
-                    <div class="modal-header border-bottom" style="background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-border) !important;">
-                        <h2 class="modal-title h5 fw-bold" id="modalTambahMaintenanceLabel" style="color: var(--simpul-text);">
-                            Catat Alat Rusak / Maintenance
-                        </h2>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                <div class="modal-header border-bottom flex-shrink-0" style="background-color: var(--simpul-admin-sidebar-bg); border-color: var(--simpul-border) !important;">
+                    <h2 class="modal-title h5 fw-bold" id="modalTambahMaintenanceLabel" style="color: var(--simpul-text);">
+                        Catat Alat Rusak / Maintenance
+                    </h2>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+
+                <div class="modal-body p-4" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+                    <div class="mb-3">
+                        <label for="createPeralatanId" class="form-label simpul-form-label">
+                            Pilih Jenis Alat <span class="text-danger">*</span>
+                        </label>
+                        <select
+                            id="createPeralatanId"
+                            name="peralatan_id"
+                            class="form-select simpul-form-control"
+                            required
+                        >
+                            <option value="" data-stok="0" data-has-units="0">-- Pilih Peralatan --</option>
+                            @foreach ($peralatans as $alat)
+                                @php
+                                    $hasUnitsFlag = ! empty($alat->has_units);
+                                    $availCount = (int) ($alat->selectable_unit_count ?? $alat->stok_tersedia);
+                                @endphp
+                                <option
+                                    value="{{ $alat->id }}"
+                                    data-stok="{{ $availCount }}"
+                                    data-has-units="{{ $hasUnitsFlag ? '1' : '0' }}"
+                                    {{ $isCreateValidation && (string) old('peralatan_id') === (string) $alat->id ? 'selected' : '' }}
+                                >
+                                    {{ $alat->kode_alat }} — {{ $alat->nama_alat }} ({{ $availCount }} unit tersedia/rusak)
+                                </option>
+                            @endforeach
+                        </select>
                     </div>
 
-                    <div class="modal-body p-4">
-                        <div class="mb-3">
-                            <label for="createPeralatanId" class="form-label simpul-form-label">
-                                Pilih Alat <span class="text-danger">*</span>
+                    <div class="mb-3 d-none" id="createUnitGroup">
+                        <label for="createUnitPeralatanId" class="form-label simpul-form-label">
+                            Pilih ID Unit Fisik <span class="text-danger">*</span>
+                        </label>
+                        <select
+                            id="createUnitPeralatanId"
+                            name="unit_peralatan_id"
+                            class="form-select simpul-form-control @error('unit_peralatan_id') is-invalid @enderror"
+                        >
+                            <option value="">-- Pilih ID Unit --</option>
+                        </select>
+                        <div class="form-text small" style="color: var(--simpul-text-muted);">
+                            Unit berstatus <strong>Rusak</strong> diprioritaskan di atas. Unit sedang disewa / dipinjam / maintenance tidak ditampilkan.
+                        </div>
+                        @error('unit_peralatan_id')
+                            <div class="invalid-feedback d-block">{{ $message }}</div>
+                        @enderror
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label for="createJumlah" class="form-label simpul-form-label">
+                                Jumlah Unit <span class="text-danger">*</span>
                             </label>
-                            <select
-                                id="createPeralatanId"
-                                name="peralatan_id"
-                                class="form-select simpul-form-control"
+                            <input
+                                type="number"
+                                id="createJumlah"
+                                name="jumlah"
+                                min="1"
+                                value="{{ $isCreateValidation ? old('jumlah', 1) : 1 }}"
+                                class="form-control simpul-form-control"
                                 required
                             >
-                                <option value="" data-stok="0">-- Pilih Peralatan --</option>
-                                @foreach ($peralatans as $alat)
-                                    <option
-                                        value="{{ $alat->id }}"
-                                        data-stok="{{ $alat->stok_tersedia }}"
-                                        {{ $isCreateValidation && (string) old('peralatan_id') === (string) $alat->id ? 'selected' : '' }}
-                                    >
-                                        {{ $alat->kode_alat }} — {{ $alat->nama_alat }} (Tersedia: {{ $alat->stok_tersedia }} unit)
-                                    </option>
-                                @endforeach
+                            <div class="text-muted mt-1" id="createStokHint" style="font-size: 0.72rem;"></div>
+                        </div>
+
+                        <div class="col-6">
+                            <label for="createTglMulai" class="form-label simpul-form-label">
+                                Tanggal Mulai <span class="text-danger">*</span>
+                            </label>
+                            <input
+                                type="date"
+                                id="createTglMulai"
+                                name="tanggal_mulai"
+                                value="{{ $isCreateValidation ? old('tanggal_mulai', $today) : $today }}"
+                                class="form-control simpul-form-control"
+                                required
+                            >
+                        </div>
+                    </div>
+
+                    <div class="row g-3 mb-3">
+                        <div class="col-6">
+                            <label for="createStatus" class="form-label simpul-form-label">
+                                Status Awal <span class="text-danger">*</span>
+                            </label>
+                            <select id="createStatus" name="status_kondisi" class="form-select simpul-form-control" required>
+                                <option value="rusak" {{ $isCreateValidation && old('status_kondisi') === 'rusak' ? 'selected' : '' }}>Rusak</option>
+                                <option value="sedang_diperbaiki" {{ $isCreateValidation && old('status_kondisi') === 'sedang_diperbaiki' ? 'selected' : '' }}>Sedang Diperbaiki</option>
                             </select>
                         </div>
 
-                        <div class="row g-3 mb-3">
-                            <div class="col-6">
-                                <label for="createJumlah" class="form-label simpul-form-label">
-                                    Jumlah Unit <span class="text-danger">*</span>
-                                </label>
-                                <input
-                                    type="number"
-                                    id="createJumlah"
-                                    name="jumlah"
-                                    min="1"
-                                    value="{{ $isCreateValidation ? old('jumlah', 1) : 1 }}"
-                                    class="form-control simpul-form-control"
-                                    required
-                                >
-                                <div class="text-muted mt-1" id="createStokHint" style="font-size: 0.72rem;"></div>
-                            </div>
-
-                            <div class="col-6">
-                                <label for="createTglMulai" class="form-label simpul-form-label">
-                                    Tanggal Mulai <span class="text-danger">*</span>
-                                </label>
-                                <input
-                                    type="date"
-                                    id="createTglMulai"
-                                    name="tanggal_mulai"
-                                    value="{{ $isCreateValidation ? old('tanggal_mulai', $today) : $today }}"
-                                    class="form-control simpul-form-control"
-                                    required
-                                >
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-6">
-                                <label for="createStatus" class="form-label simpul-form-label">
-                                    Status Awal <span class="text-danger">*</span>
-                                </label>
-                                <select id="createStatus" name="status_kondisi" class="form-select simpul-form-control" required>
-                                    <option value="rusak" {{ $isCreateValidation && old('status_kondisi') === 'rusak' ? 'selected' : '' }}>Rusak</option>
-                                    <option value="sedang_diperbaiki" {{ $isCreateValidation && old('status_kondisi') === 'sedang_diperbaiki' ? 'selected' : '' }}>Sedang Diperbaiki</option>
-                                </select>
-                            </div>
-
-                            <div class="col-6">
-                                <label for="createBiaya" class="form-label simpul-form-label">Biaya Awal (Rp)</label>
-                                <input
-                                    type="number"
-                                    id="createBiaya"
-                                    name="biaya_perawatan"
-                                    min="0"
-                                    step="1"
-                                    value="{{ $isCreateValidation ? old('biaya_perawatan', 0) : 0 }}"
-                                    class="form-control simpul-form-control"
-                                >
-                            </div>
-                        </div>
-
-                        <div class="mb-3">
-                            <label for="createDeskripsi" class="form-label simpul-form-label">
-                                Deskripsi Kerusakan <span class="text-danger">*</span>
-                            </label>
-                            <textarea
-                                id="createDeskripsi"
-                                name="deskripsi_kerusakan"
-                                rows="3"
+                        <div class="col-6">
+                            <label for="createBiaya" class="form-label simpul-form-label">Biaya Awal (Rp)</label>
+                            <input
+                                type="number"
+                                id="createBiaya"
+                                name="biaya_perawatan"
+                                min="0"
+                                step="1"
+                                value="{{ $isCreateValidation ? old('biaya_perawatan', 0) : 0 }}"
                                 class="form-control simpul-form-control"
-                                placeholder="Jelaskan kondisi kerusakan atau perawatan yang diperlukan..."
-                                required
-                            >{{ $isCreateValidation ? old('deskripsi_kerusakan') : '' }}</textarea>
-                        </div>
-
-                        <div class="simpul-role-callout mb-0">
-                            <i class="bi bi-info-circle me-1"></i>
-                            Stok katalog publik akan otomatis berkurang sesuai jumlah unit yang dicatat.
+                            >
                         </div>
                     </div>
 
-                    <div class="modal-footer border-top" style="border-color: var(--simpul-callout-border) !important;">
-                        <button type="button" class="btn-simpul-outline px-3 py-2" data-bs-dismiss="modal">Batal</button>
-                        <button type="submit" id="btnSimpanCreate" class="btn btn-simpul-primary px-4 py-2">
-                            Simpan Data
-                        </button>
+                    <div class="mb-3">
+                        <label for="createDeskripsi" class="form-label simpul-form-label">
+                            Deskripsi Kerusakan <span class="text-danger">*</span>
+                        </label>
+                        <textarea
+                            id="createDeskripsi"
+                            name="deskripsi_kerusakan"
+                            rows="3"
+                            class="form-control simpul-form-control"
+                            placeholder="Jelaskan kondisi kerusakan atau perawatan yang diperlukan..."
+                            required
+                        >{{ $isCreateValidation ? old('deskripsi_kerusakan') : '' }}</textarea>
                     </div>
-                </form>
-            </div>
+
+                    <div class="simpul-role-callout mb-0">
+                        <i class="bi bi-info-circle me-1"></i>
+                        Stok tersedia akan otomatis tersinkron dengan status unit fisik yang dipilih.
+                    </div>
+                </div>
+
+                <div class="modal-footer border-top flex-shrink-0" style="border-color: var(--simpul-callout-border) !important;">
+                    <button type="button" class="btn-simpul-outline px-3 py-2" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" id="btnSimpanCreate" class="btn btn-simpul-primary px-4 py-2">
+                        Simpan Data
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 @endsection
@@ -519,15 +567,51 @@
             }
         @endif
 
-        // Sync max stok di modal Tambah Data
+        // Sync dropdown ID unit fisik & stok di modal Tambah Data
+        const unitsByPeralatan = @json($unitsByPeralatan);
+        const oldUnitId = @json($isCreateValidation ? (string) old('unit_peralatan_id', '') : '');
         const createSelect = document.getElementById('createPeralatanId');
+        const createUnitGroup = document.getElementById('createUnitGroup');
+        const createUnitSelect = document.getElementById('createUnitPeralatanId');
         const createJumlah = document.getElementById('createJumlah');
         const createHint = document.getElementById('createStokHint');
 
         const syncCreateStock = () => {
             if (!createSelect || !createJumlah) return;
             const opt = createSelect.options[createSelect.selectedIndex];
+            const pid = createSelect.value;
+            const hasUnits = opt?.dataset?.hasUnits === '1';
             const stok = parseInt(opt?.dataset?.stok || '0', 10);
+
+            if (createUnitGroup && createUnitSelect) {
+                if (hasUnits && pid && Array.isArray(unitsByPeralatan[pid])) {
+                    createUnitGroup.classList.remove('d-none');
+                    createUnitSelect.required = true;
+                    createUnitSelect.innerHTML = '<option value="">-- Pilih ID Unit --</option>';
+
+                    unitsByPeralatan[pid].forEach((u) => {
+                        const o = document.createElement('option');
+                        o.value = String(u.id);
+                        const labelStatus = u.status === 'rusak' ? 'Rusak (Prioritas)' : 'Tersedia';
+                        o.textContent = `${u.kode_unit} — ${labelStatus}`;
+                        if (oldUnitId && oldUnitId === String(u.id)) {
+                            o.selected = true;
+                        }
+                        createUnitSelect.appendChild(o);
+                    });
+
+                    createJumlah.value = '1';
+                    createJumlah.readOnly = true;
+                    if (createHint) createHint.textContent = '1 unit fisik spesifik per catatan maintenance';
+                    return;
+                } else {
+                    createUnitGroup.classList.add('d-none');
+                    createUnitSelect.required = false;
+                    createUnitSelect.innerHTML = '<option value="">-- Pilih ID Unit --</option>';
+                    createJumlah.readOnly = false;
+                }
+            }
+
             if (stok > 0) {
                 createJumlah.max = stok;
                 if (parseInt(createJumlah.value || '1', 10) > stok) {
@@ -560,7 +644,11 @@
         const guideText = document.getElementById('panelGuideText');
         const updEditId = document.getElementById('updEditId');
         const updOrigStatus = document.getElementById('updOriginalStatus');
+        const updHasUnit = document.getElementById('updHasUnitHidden');
+        const updKodeUnit = document.getElementById('updKodeUnitHidden');
         const updQtyHidden = document.getElementById('updQtyHidden');
+        const updHasilAkhirGroup = document.getElementById('updHasilAkhirGroup');
+        const updHasilAkhir = document.getElementById('updHasilAkhir');
         const updAlat = document.getElementById('updAlatTerpilih');
         const updStatus = document.getElementById('updStatus');
         const updCatatan = document.getElementById('updCatatan');
@@ -574,7 +662,14 @@
             if (!updNotice || !updStatus || !updOrigStatus) return;
             const orig = updOrigStatus.value;
             const next = updStatus.value;
+            const hasUnit = updHasUnit?.value === '1';
+            const kodeUnit = updKodeUnit?.value || '';
             const qty = parseInt(updQtyHidden?.value || '0', 10);
+
+            if (updHasilAkhirGroup) {
+                const showHasil = hasUnit && (orig === 'rusak' || orig === 'sedang_diperbaiki') && next === 'selesai_diperbaiki';
+                updHasilAkhirGroup.classList.toggle('d-none', !showHasil);
+            }
 
             if (!orig) {
                 updNotice.className = 'd-none mb-3 rounded-3 p-2 px-3 small';
@@ -585,11 +680,20 @@
             const willBeActive = next === 'rusak' || next === 'sedang_diperbaiki';
 
             if (wasActive && next === 'selesai_diperbaiki') {
-                updNotice.className = 'simpul-admin-info-green mb-3';
-                updNotice.innerHTML = `<i class="bi bi-arrow-up-circle me-1"></i>Saat disimpan, stok katalog publik akan bertambah <strong>${qty} unit</strong>.`;
+                if (hasUnit && updHasilAkhir?.value === 'rusak_permanen') {
+                    updNotice.className = 'alert alert-warning simpul-alert mb-3 py-2';
+                    updNotice.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Unit <strong>${kodeUnit}</strong> akan ditandai <strong>rusak permanen</strong> dan tidak masuk stok tersedia.`;
+                } else {
+                    updNotice.className = 'simpul-admin-info-green mb-3';
+                    updNotice.innerHTML = hasUnit
+                        ? `<i class="bi bi-arrow-up-circle me-1"></i>Saat disimpan, unit <strong>${kodeUnit}</strong> akan kembali <strong>tersedia</strong>.`
+                        : `<i class="bi bi-arrow-up-circle me-1"></i>Saat disimpan, stok katalog publik akan bertambah <strong>${qty} unit</strong>.`;
+                }
             } else if (orig === 'selesai_diperbaiki' && willBeActive) {
                 updNotice.className = 'alert alert-warning simpul-alert mb-3 py-2';
-                updNotice.innerHTML = `<i class="bi bi-exclamation-triangle me-1"></i>Membuka ulang perbaikan akan mengurangi stok katalog publik <strong>${qty} unit</strong> (jika stok mencukupi).`;
+                updNotice.innerHTML = hasUnit
+                    ? `<i class="bi bi-exclamation-triangle me-1"></i>Membuka ulang perbaikan akan mengubah status unit <strong>${kodeUnit}</strong> menjadi <strong>maintenance</strong>.`
+                    : `<i class="bi bi-exclamation-triangle me-1"></i>Membuka ulang perbaikan akan mengurangi stok katalog publik <strong>${qty} unit</strong> (jika stok mencukupi).`;
             } else {
                 updNotice.className = 'd-none mb-3 rounded-3 p-2 px-3 small';
             }
@@ -614,7 +718,10 @@
                 formUpd.action = this.dataset.action;
                 if (updEditId) updEditId.value = this.dataset.id || '';
                 if (updOrigStatus) updOrigStatus.value = this.dataset.status || '';
+                if (updHasUnit) updHasUnit.value = this.dataset.hasUnit || '0';
+                if (updKodeUnit) updKodeUnit.value = this.dataset.kodeUnit || '';
                 if (updQtyHidden) updQtyHidden.value = this.dataset.qty || '0';
+                if (updHasilAkhir) updHasilAkhir.value = 'baik';
                 if (updAlat) updAlat.value = this.dataset.label || '';
                 if (updStatus) updStatus.value = this.dataset.status || 'rusak';
                 if (updCatatan) updCatatan.value = this.dataset.catatan || '';
@@ -631,6 +738,7 @@
         });
 
         if (updStatus) updStatus.addEventListener('change', syncStockNotice);
+        if (updHasilAkhir) updHasilAkhir.addEventListener('change', syncStockNotice);
         syncStockNotice();
 
         if (btnBatal) {
@@ -638,7 +746,10 @@
                 if (formUpd) formUpd.action = '#';
                 if (updEditId) updEditId.value = '';
                 if (updOrigStatus) updOrigStatus.value = '';
+                if (updHasUnit) updHasUnit.value = '0';
+                if (updKodeUnit) updKodeUnit.value = '';
                 if (updQtyHidden) updQtyHidden.value = '0';
+                if (updHasilAkhir) updHasilAkhir.value = 'baik';
                 if (updAlat) updAlat.value = '';
                 if (updCatatan) updCatatan.value = '';
                 if (updBiaya) updBiaya.value = '0';

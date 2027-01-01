@@ -26,6 +26,76 @@
             border-radius: 16px;
             background-color: var(--simpul-surface);
         }
+
+        .simpul-unit-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.3rem;
+            max-height: 82px;
+            overflow-y: auto;
+        }
+
+        .simpul-unit-chip {
+            font-family: var(--bs-font-monospace);
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.14rem 0.45rem;
+            border-radius: 6px;
+            border: 1px solid var(--simpul-border);
+            background-color: var(--simpul-admin-sidebar-bg);
+            color: var(--simpul-primary);
+            white-space: nowrap;
+        }
+
+        .simpul-unit-chip--rusak {
+            border-color: #f1aeb5;
+            background-color: #f8d7da;
+            color: #842029;
+        }
+
+        .simpul-unit-chip--hilang {
+            border-color: #f1aeb5;
+            background-color: #f8d7da;
+            color: #842029;
+            text-decoration: line-through;
+        }
+
+        .simpul-unit-picker-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+            gap: 0.35rem;
+            max-height: 180px;
+            overflow-y: auto;
+            padding: 0.5rem;
+            border-radius: 8px;
+            background-color: var(--simpul-surface);
+            border: 1px solid var(--simpul-border);
+        }
+
+        .simpul-unit-check-item {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            padding: 0.28rem 0.45rem;
+            border-radius: 6px;
+            border: 1px solid var(--simpul-border);
+            font-family: var(--bs-font-monospace);
+            font-size: 0.75rem;
+            font-weight: 600;
+            cursor: pointer;
+            background-color: var(--simpul-surface);
+        }
+
+        .simpul-unit-check-item:has(input:checked) {
+            background-color: #f4ebe2;
+            border-color: var(--simpul-primary);
+            color: var(--simpul-primary);
+        }
+
+        .simpul-unit-return-list {
+            max-height: 250px;
+            overflow-y: auto;
+        }
     </style>
 @endpush
 
@@ -222,6 +292,32 @@
                                                 <div class="small" style="color: var(--simpul-text-muted);">
                                                     {{ $alat?->kode_alat ?? '-' }} &middot; {{ $alat?->kategori?->nama_kategori ?? 'Umum' }}
                                                 </div>
+                                                @if ($detail->detailUnits->isNotEmpty())
+                                                    <div class="simpul-unit-chips mt-2">
+                                                        @foreach ($detail->detailUnits as $du)
+                                                            @php
+                                                                $uKode = $du->unitPeralatan?->kode_unit ?? ('#'.$du->unit_peralatan_id);
+                                                                $uKondisi = $du->kondisi_kembali;
+                                                                $chipClass = match ($uKondisi) {
+                                                                    'rusak' => 'simpul-unit-chip--rusak',
+                                                                    'hilang' => 'simpul-unit-chip--hilang',
+                                                                    default => '',
+                                                                };
+                                                                $chipTitle = $uKondisi
+                                                                    ? 'Kondisi kembali: '.ucfirst($uKondisi).($du->catatan_kembali ? ' — '.$du->catatan_kembali : '')
+                                                                    : 'Unit disewa';
+                                                            @endphp
+                                                            <span class="simpul-unit-chip {{ $chipClass }}" title="{{ $chipTitle }}">
+                                                                {{ $uKode }}
+                                                                @if ($uKondisi === 'rusak')
+                                                                    (R)
+                                                                @elseif ($uKondisi === 'hilang')
+                                                                    (H)
+                                                                @endif
+                                                            </span>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
@@ -439,7 +535,7 @@
             }
         @endphp
         <div class="modal fade" id="setujuiPengajuanModal" tabindex="-1" aria-labelledby="setujuiPengajuanModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <form
                     method="POST"
                     action="{{ route('super_admin.verifikasi.approve', $penyewaan) }}"
@@ -464,6 +560,135 @@
                     </div>
 
                     <div class="modal-body p-4" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+                        {{-- Pilihan ID Unit Fisik (otomatis tercentang sesuai jumlah) --}}
+                        @php
+                            $oldUnitsMap = $isApproveValidation ? (array) old('units', []) : [];
+                            $usedAutoIds = [];
+                        @endphp
+                        <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="small fw-bold" style="color: var(--simpul-text);">
+                                    <i class="bi bi-upc-scan me-1"></i>Alokasi ID Unit Fisik
+                                </div>
+                                <span class="small" style="color: var(--simpul-text-muted);">Otomatis dipilihkan sesuai jumlah pesanan</span>
+                            </div>
+
+                            @foreach ($penyewaan->detailPenyewaans as $detail)
+                                @php
+                                    $pid = (int) $detail->peralatan_id;
+                                    $qtyNeed = (int) $detail->jumlah;
+                                    $hasUnits = (bool) ($hasUnitsByPeralatan[$pid] ?? false);
+                                    $availUnits = $availableUnitsByPeralatan[$pid] ?? collect();
+                                    $oldSelected = isset($oldUnitsMap[$detail->id])
+                                        ? array_map('intval', (array) $oldUnitsMap[$detail->id])
+                                        : null;
+
+                                    $autoSelectedIds = [];
+                                    if ($oldSelected !== null) {
+                                        $autoSelectedIds = $oldSelected;
+                                    } else {
+                                        foreach ($availUnits as $u) {
+                                            if (count($autoSelectedIds) >= $qtyNeed) {
+                                                break;
+                                            }
+                                            if (isset($usedAutoIds[$u->id])) {
+                                                continue;
+                                            }
+                                            $autoSelectedIds[] = (int) $u->id;
+                                            $usedAutoIds[$u->id] = true;
+                                        }
+                                    }
+
+                                    $selectedCodes = $availUnits
+                                        ->whereIn('id', $autoSelectedIds)
+                                        ->pluck('kode_unit')
+                                        ->values()
+                                        ->all();
+                                    $stokCukupUnit = ! $hasUnits || $availUnits->count() >= $qtyNeed;
+                                @endphp
+
+                                <div
+                                    class="unit-allocation-block rounded-2 p-2 px-3 mb-2 {{ $loop->last ? 'mb-0' : '' }}"
+                                    style="background-color: var(--simpul-surface); border: 1px solid {{ $stokCukupUnit ? 'var(--simpul-border)' : '#f1aeb5' }};"
+                                    data-detail-id="{{ $detail->id }}"
+                                    data-peralatan-id="{{ $pid }}"
+                                    data-needed="{{ $qtyNeed }}"
+                                >
+                                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                        <div class="small">
+                                            <strong style="color: var(--simpul-text);">{{ $detail->peralatan?->nama_alat ?? 'Peralatan' }}</strong>
+                                            <span style="color: var(--simpul-text-muted);">&bull; Pesan {{ $qtyNeed }} unit</span>
+                                        </div>
+                                        @if ($hasUnits)
+                                            <span
+                                                class="simpul-admin-badge {{ count($autoSelectedIds) === $qtyNeed ? 'simpul-admin-badge--dikembalikan' : 'simpul-admin-badge--rusak' }} unit-count-badge"
+                                                data-detail-id="{{ $detail->id }}"
+                                            >
+                                                <span class="picked-count">{{ count($autoSelectedIds) }}</span> / {{ $qtyNeed }} dipilih
+                                            </span>
+                                        @else
+                                            <span class="simpul-admin-badge simpul-admin-badge--muted">Stok legacy</span>
+                                        @endif
+                                    </div>
+
+                                    @if ($hasUnits)
+                                        <div class="small mt-1 unit-preview-text" data-detail-id="{{ $detail->id }}" style="color: var(--simpul-text-muted);">
+                                            @if (! empty($selectedCodes))
+                                                Terpilih: <code>{{ implode(', ', array_slice($selectedCodes, 0, 8)) }}</code>@if (count($selectedCodes) > 8) <em>(+{{ count($selectedCodes) - 8 }} lainnya)</em>@endif
+                                            @else
+                                                <span class="text-danger">Belum ada unit tersedia untuk dipilih.</span>
+                                            @endif
+                                        </div>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-link p-0 text-decoration-underline small"
+                                                data-bs-toggle="collapse"
+                                                data-bs-target="#pickerDetail-{{ $detail->id }}"
+                                                aria-expanded="false"
+                                                style="color: var(--simpul-primary); font-size: 0.78rem;"
+                                            >
+                                                Ubah pilihan ID unit
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="btn btn-sm btn-simpul-outline py-0 px-2 btn-auto-pick-units"
+                                                data-detail-id="{{ $detail->id }}"
+                                                style="font-size: 0.74rem;"
+                                            >
+                                                Pilih Otomatis
+                                            </button>
+                                        </div>
+
+                                        <div class="collapse mt-2" id="pickerDetail-{{ $detail->id }}">
+                                            <div class="simpul-unit-picker-grid">
+                                                @forelse ($availUnits as $u)
+                                                    <label class="simpul-unit-check-item">
+                                                        <input
+                                                            type="checkbox"
+                                                            class="form-check-input m-0 unit-pick-checkbox"
+                                                            name="units[{{ $detail->id }}][]"
+                                                            value="{{ $u->id }}"
+                                                            data-detail-id="{{ $detail->id }}"
+                                                            data-peralatan-id="{{ $pid }}"
+                                                            data-kode="{{ $u->kode_unit }}"
+                                                            @checked(in_array((int) $u->id, $autoSelectedIds, true))
+                                                        >
+                                                        <span>{{ $u->kode_unit }}</span>
+                                                    </label>
+                                                @empty
+                                                    <div class="small text-danger" style="grid-column: 1 / -1;">
+                                                        Tidak ada unit berstatus tersedia.
+                                                    </div>
+                                                @endforelse
+                                            </div>
+                                        </div>
+                                    @endif
+                                </div>
+                            @endforeach
+                        </div>
+
                         <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
                             <div class="small fw-bold mb-2">Konfirmasi Pembayaran Awal</div>
                             <div class="d-flex flex-column gap-2 mb-3">
@@ -635,7 +860,7 @@
             $oldCompCatatan = $isCompleteValidation ? old('catatan_denda', '') : '';
         @endphp
         <div class="modal fade" id="selesaikanTransaksiModal" tabindex="-1" aria-labelledby="selesaikanTransaksiModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
                 <form
                     method="POST"
                     action="{{ route('super_admin.verifikasi.complete', $penyewaan) }}"
@@ -661,8 +886,75 @@
 
                     <div class="modal-body p-4" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
                         <p class="mb-3" style="color: var(--simpul-text);">
-                            Apakah Anda yakin ingin menyelesaikan transaksi penyewaan ini? Stok alat akan dikembalikan otomatis.
+                            Apakah Anda yakin ingin menyelesaikan transaksi penyewaan ini? Status setiap unit akan diperbarui sesuai kondisi pengembalian di bawah.
                         </p>
+
+                        @php
+                            $hasAnyDetailUnits = $penyewaan->detailPenyewaans->contains(fn ($d) => $d->detailUnits->isNotEmpty());
+                            $oldUnitReturns = $isCompleteValidation ? (array) old('unit_returns', []) : [];
+                        @endphp
+
+                        @if ($hasAnyDetailUnits)
+                            <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
+                                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                    <div class="small fw-bold" style="color: var(--simpul-text);">
+                                        <i class="bi bi-check2-square me-1"></i>Kondisi Pengembalian Per ID Unit
+                                    </div>
+                                    <span class="small" style="color: var(--simpul-text-muted);">Default semua <strong>Baik</strong></span>
+                                </div>
+
+                                <div class="simpul-unit-return-list pe-1">
+                                    @foreach ($penyewaan->detailPenyewaans as $detail)
+                                        @if ($detail->detailUnits->isNotEmpty())
+                                            <div class="mb-2 {{ $loop->last ? 'mb-0' : '' }}">
+                                                <div class="small fw-semibold mb-1" style="color: var(--simpul-text);">
+                                                    {{ $detail->peralatan?->nama_alat ?? 'Peralatan' }} ({{ $detail->detailUnits->count() }} unit)
+                                                </div>
+                                                <div class="d-flex flex-column gap-1">
+                                                    @foreach ($detail->detailUnits as $du)
+                                                        @php
+                                                            $uKode = $du->unitPeralatan?->kode_unit ?? ('#'.$du->unit_peralatan_id);
+                                                            $oldKond = (string) ($oldUnitReturns[$du->id]['kondisi'] ?? 'baik');
+                                                            $oldCat = (string) ($oldUnitReturns[$du->id]['catatan'] ?? '');
+                                                        @endphp
+                                                        <div class="row g-2 align-items-center p-2 rounded-2 m-0" style="background-color: var(--simpul-surface); border: 1px solid var(--simpul-border);">
+                                                            <div class="col-12 col-sm-3 mt-0">
+                                                                <span class="simpul-unit-chip">{{ $uKode }}</span>
+                                                            </div>
+                                                            <div class="col-12 col-sm-4 mt-0">
+                                                                <select
+                                                                    name="unit_returns[{{ $du->id }}][kondisi]"
+                                                                    class="form-select simpul-form-control py-1 px-2 small"
+                                                                >
+                                                                    <option value="baik" @selected($oldKond === 'baik')>Baik (Tersedia)</option>
+                                                                    <option value="rusak" @selected($oldKond === 'rusak')>Rusak</option>
+                                                                    <option value="hilang" @selected($oldKond === 'hilang')>Hilang</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="col-12 col-sm-5 mt-0">
+                                                                <input
+                                                                    type="text"
+                                                                    name="unit_returns[{{ $du->id }}][catatan]"
+                                                                    value="{{ $oldCat }}"
+                                                                    maxlength="255"
+                                                                    class="form-control simpul-form-control py-1 px-2 small"
+                                                                    placeholder="Catatan opsional (jika rusak/hilang)"
+                                                                >
+                                                            </div>
+                                                        </div>
+                                                    @endforeach
+                                                </div>
+                                            </div>
+                                        @endif
+                                    @endforeach
+                                </div>
+                            </div>
+                        @else
+                            <div class="alert alert-light border small mb-3 py-2" style="color: var(--simpul-text-muted);">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Transaksi lama (sebelum sistem ID unit fisik). Stok akan dikembalikan otomatis sesuai jumlah sewa.
+                            </div>
+                        @endif
 
                         <div class="rounded-3 p-3 mb-3" style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);">
                             <div class="small fw-bold mb-2" style="color: var(--simpul-text);">
@@ -928,16 +1220,79 @@
             calcDenda('comp');
             calcDenda('upd');
 
+            // Sinkronisasi pilihan ID unit fisik pada modal Setujui
+            const refreshUnitBlock = (detailId) => {
+                const block = document.querySelector(`.unit-allocation-block[data-detail-id="${detailId}"]`);
+                if (!block) return;
+                const needed = parseInt(block.dataset.needed || '0', 10);
+                const checked = Array.from(block.querySelectorAll('.unit-pick-checkbox:checked'));
+                const badge = block.querySelector('.unit-count-badge');
+                const pickedEl = block.querySelector('.picked-count');
+                const preview = block.querySelector('.unit-preview-text');
+
+                if (pickedEl) pickedEl.textContent = String(checked.length);
+                if (badge) {
+                    badge.classList.toggle('simpul-admin-badge--dikembalikan', checked.length === needed);
+                    badge.classList.toggle('simpul-admin-badge--rusak', checked.length !== needed);
+                }
+
+                if (preview) {
+                    if (checked.length === 0) {
+                        preview.innerHTML = '<span class="text-danger">Belum ada unit dipilih.</span>';
+                    } else {
+                        const codes = checked.map((cb) => cb.dataset.kode || cb.value);
+                        const shown = codes.slice(0, 8).join(', ');
+                        const extra = codes.length > 8 ? ` <em>(+${codes.length - 8} lainnya)</em>` : '';
+                        preview.innerHTML = `Terpilih: <code>${shown}</code>${extra}`;
+                    }
+                }
+            };
+
+            document.querySelectorAll('.unit-pick-checkbox').forEach((cb) => {
+                cb.addEventListener('change', () => refreshUnitBlock(cb.dataset.detailId));
+            });
+
+            document.querySelectorAll('.btn-auto-pick-units').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const detailId = btn.dataset.detailId;
+                    const block = document.querySelector(`.unit-allocation-block[data-detail-id="${detailId}"]`);
+                    if (!block) return;
+                    const needed = parseInt(block.dataset.needed || '0', 10);
+                    const checkboxes = Array.from(block.querySelectorAll('.unit-pick-checkbox'));
+
+                    // Hindari bentrok dengan checkbox alat yang sama di baris detail lain
+                    const pid = block.dataset.peralatanId;
+                    const usedElsewhere = new Set();
+                    document.querySelectorAll(`.unit-pick-checkbox[data-peralatan-id="${pid}"]:checked`).forEach((other) => {
+                        if (other.dataset.detailId !== detailId) {
+                            usedElsewhere.add(other.value);
+                        }
+                    });
+
+                    let count = 0;
+                    checkboxes.forEach((cb) => {
+                        if (count < needed && !usedElsewhere.has(cb.value)) {
+                            cb.checked = true;
+                            count++;
+                        } else {
+                            cb.checked = false;
+                        }
+                    });
+
+                    refreshUnitBlock(detailId);
+                });
+            });
+
             @if ($errors->has('alasan_penolakan'))
                 const rejectModal = document.getElementById('tolakPengajuanModal');
                 if (rejectModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(rejectModal).show();
-            @elseif ($isApproveValidation && $errors->any())
+            @elseif ($isApproveValidation && ($errors->any() || session('error')))
                 const appModal = document.getElementById('setujuiPengajuanModal');
                 if (appModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(appModal).show();
             @elseif ($isPelunasanValidation && $errors->any())
                 const pelModal = document.getElementById('konfirmasiPelunasanModal');
                 if (pelModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(pelModal).show();
-            @elseif ($isCompleteValidation && $errors->any())
+            @elseif ($isCompleteValidation && ($errors->any() || session('error')))
                 const compModal = document.getElementById('selesaikanTransaksiModal');
                 if (compModal && typeof bootstrap !== 'undefined') new bootstrap.Modal(compModal).show();
             @elseif ($isUpdateDendaValidation && $errors->any())

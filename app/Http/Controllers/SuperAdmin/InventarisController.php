@@ -7,6 +7,7 @@ use App\Models\Kategori;
 use App\Models\Keranjang;
 use App\Models\KeranjangInternal;
 use App\Models\Peralatan;
+use App\Models\UnitPeralatan;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,12 @@ class InventarisController extends Controller
         $countPublik = Peralatan::where('peruntukan', 'publik')->count();
         $countInternal = Peralatan::where('peruntukan', 'internal')->count();
 
-        $query = Peralatan::with('kategori')->orderByDesc('created_at');
+        $query = Peralatan::with('kategori')
+            ->withCount([
+                'units',
+                'units as units_tersedia_count' => fn ($q) => $q->where('status', 'tersedia'),
+            ])
+            ->orderByDesc('created_at');
 
         if ($peruntukan !== 'semua') {
             $query->where('peruntukan', $peruntukan);
@@ -121,10 +127,16 @@ class InventarisController extends Controller
                 $tarifHarian = (float) $validated['tarif_harian'];
             }
 
-            Peralatan::create([
+            $prefixKode = trim((string) ($validated['prefix_kode'] ?? ''));
+            $prefixKode = $prefixKode !== ''
+                ? strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $prefixKode))
+                : null;
+
+            $peralatanBaru = Peralatan::create([
                 'kategori_id' => (int) $validated['kategori_id'],
                 'peruntukan' => $peruntukan,
                 'kode_alat' => $kodeAlat,
+                'prefix_kode' => $prefixKode,
                 'nama_alat' => trim($validated['nama_alat']),
                 'slug' => $this->generateUniqueSlug($validated['nama_alat']),
                 'deskripsi' => $validated['deskripsi'] ?? null,
@@ -138,6 +150,14 @@ class InventarisController extends Controller
                 'gambar_data' => $gambarData,
                 'gambar_mime' => $gambarMime,
             ]);
+
+            $peralatanBaru->generateUnitBaru($stokTersedia, $prefixKode, $validated['kondisi'], 'tersedia');
+
+            $sisaNonTersedia = max(0, $stokTotal - $stokTersedia);
+            if ($sisaNonTersedia > 0) {
+                $statusSisa = $validated['kondisi'] === 'rusak' ? 'rusak' : 'maintenance';
+                $peralatanBaru->generateUnitBaru($sisaNonTersedia, $peralatanBaru->prefix_kode, $validated['kondisi'], $statusSisa);
+            }
         });
 
         return redirect()
@@ -296,7 +316,12 @@ class InventarisController extends Controller
                     })
                     ->exists();
 
-                if ($hasActivePenyewaan || $hasActivePeminjaman) {
+                // Cek juga apakah masih ada unit fisik berstatus aktif (disewa/dipinjam/maintenance)
+                $hasActiveUnits = $lockedAlat->units()
+                    ->whereIn('status', ['disewa', 'dipinjam', 'maintenance'])
+                    ->exists();
+
+                if ($hasActivePenyewaan || $hasActivePeminjaman || $hasActiveUnits) {
                     return 'active_transaction';
                 }
 
@@ -309,12 +334,14 @@ class InventarisController extends Controller
                     || $lockedAlat->maintenanceAlats()->exists();
 
                 if ($hasHistory) {
+                    $lockedAlat->units()->delete();
                     $lockedAlat->delete();
 
                     return 'soft_deleted';
                 }
 
                 $gambarPathToDelete = $lockedAlat->gambar;
+                $lockedAlat->units()->withTrashed()->forceDelete();
                 $lockedAlat->forceDelete();
 
                 return 'force_deleted';
@@ -375,6 +402,7 @@ class InventarisController extends Controller
         return [
             'nama_alat' => ['required', 'string', 'max:100'],
             'kode_alat' => ['nullable', 'string', 'max:30', $kodeAlatUnique],
+            'prefix_kode' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'],
             'peruntukan' => ['required', Rule::in(['publik', 'internal'])],
             'kategori_id' => [
                 'required',
@@ -415,6 +443,8 @@ class InventarisController extends Controller
             'nama_alat.max' => 'Nama alat maksimal 100 karakter.',
             'kode_alat.max' => 'Kode alat maksimal 30 karakter.',
             'kode_alat.unique' => 'Kode alat sudah digunakan oleh peralatan lain atau data yang pernah diarsipkan.',
+            'prefix_kode.max' => 'Prefix kode unit maksimal 20 karakter.',
+            'prefix_kode.regex' => 'Prefix kode unit hanya boleh berisi huruf dan angka tanpa spasi.',
             'peruntukan.in' => 'Pilihan peruntukan alat tidak valid.',
             'kategori_id.exists' => 'Kategori / paket yang dipilih tidak sesuai dengan peruntukan alat.',
             'deskripsi.max' => 'Deskripsi maksimal 500 karakter.',
@@ -597,5 +627,196 @@ class InventarisController extends Controller
         } while (Peralatan::withTrashed()->where('kode_alat', $candidate)->exists());
 
         return $candidate;
+    }
+
+    /**
+     * Menampilkan daftar unit fisik untuk satu jenis peralatan.
+     */
+    public function units(Peralatan $peralatan): View
+    {
+        $peralatan->load('kategori');
+        $units = $peralatan->units()
+            ->orderBy('kode_unit')
+            ->get();
+
+        $ringkasanStatus = [
+            'total' => $units->count(),
+            'tersedia' => $units->where('status', 'tersedia')->count(),
+            'disewa' => $units->where('status', 'disewa')->count(),
+            'dipinjam' => $units->where('status', 'dipinjam')->count(),
+            'maintenance' => $units->where('status', 'maintenance')->count(),
+            'rusak' => $units->where('status', 'rusak')->count(),
+            'hilang' => $units->where('status', 'hilang')->count(),
+        ];
+
+        return view('super_admin.inventaris.units', compact('peralatan', 'units', 'ringkasanStatus'));
+    }
+
+    /**
+     * Menambahkan satu atau lebih unit fisik baru ke peralatan.
+     */
+    public function storeUnits(Request $request, Peralatan $peralatan): RedirectResponse
+    {
+        $validated = $request->validate([
+            'jumlah' => ['required', 'integer', 'min:1', 'max:200'],
+            'kondisi' => ['nullable', Rule::in(['baik', 'perlu_perawatan', 'rusak'])],
+            'prefix_kode' => ['nullable', 'string', 'max:20', 'regex:/^[A-Za-z0-9]+$/'],
+        ], [
+            'jumlah.required' => 'Jumlah unit baru wajib diisi.',
+            'jumlah.integer' => 'Jumlah unit harus berupa bilangan bulat.',
+            'jumlah.min' => 'Jumlah unit minimal 1.',
+            'jumlah.max' => 'Maksimal 200 unit dalam sekali tambah.',
+            'kondisi.in' => 'Pilihan kondisi tidak valid.',
+            'prefix_kode.max' => 'Prefix kode unit maksimal 20 karakter.',
+            'prefix_kode.regex' => 'Prefix kode unit hanya boleh berisi huruf dan angka tanpa spasi.',
+        ]);
+
+        try {
+            $jumlah = (int) $validated['jumlah'];
+            $kondisi = (string) ($validated['kondisi'] ?? 'baik');
+            $prefixOverride = isset($validated['prefix_kode']) && trim($validated['prefix_kode']) !== ''
+                ? strtoupper(trim($validated['prefix_kode']))
+                : null;
+
+            $created = DB::transaction(function () use ($peralatan, $jumlah, $kondisi, $prefixOverride) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+
+                return $lockedAlat->generateUnitBaru($jumlah, $prefixOverride, $kondisi, 'tersedia');
+            });
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('success', count($created).' unit fisik baru berhasil ditambahkan.');
+        } catch (Throwable $e) {
+            Log::error('Gagal menambahkan unit fisik peralatan', [
+                'peralatan_id' => $peralatan->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('error', 'Terjadi kesalahan saat menambahkan unit baru. Silakan coba lagi.');
+        }
+    }
+
+    /**
+     * Memperbarui data satu unit fisik (kode, status, kondisi, catatan).
+     */
+    public function updateUnit(Request $request, Peralatan $peralatan, UnitPeralatan $unit): RedirectResponse
+    {
+        if ((int) $unit->peralatan_id !== (int) $peralatan->id) {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'kode_unit' => [
+                'required',
+                'string',
+                'max:40',
+                Rule::unique('unit_peralatans', 'kode_unit')->ignore($unit->id),
+            ],
+            'status' => ['required', Rule::in(['tersedia', 'disewa', 'dipinjam', 'maintenance', 'rusak', 'hilang'])],
+            'kondisi' => ['required', Rule::in(['baik', 'perlu_perawatan', 'rusak'])],
+            'catatan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'kode_unit.required' => 'Kode unit wajib diisi.',
+            'kode_unit.max' => 'Kode unit maksimal 40 karakter.',
+            'kode_unit.unique' => 'Kode unit sudah digunakan oleh unit lain.',
+            'status.required' => 'Status unit wajib dipilih.',
+            'status.in' => 'Status unit tidak valid.',
+            'kondisi.required' => 'Kondisi unit wajib dipilih.',
+            'kondisi.in' => 'Kondisi unit tidak valid.',
+            'catatan.max' => 'Catatan maksimal 255 karakter.',
+        ]);
+
+        try {
+            $hasil = DB::transaction(function () use ($peralatan, $unit, $validated) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+                $lockedUnit = UnitPeralatan::whereKey($unit->id)->lockForUpdate()->firstOrFail();
+
+                $statusBaru = (string) $validated['status'];
+                if (in_array($lockedUnit->status, ['disewa', 'dipinjam'], true) && $statusBaru !== $lockedUnit->status) {
+                    return 'locked_active';
+                }
+
+                $lockedUnit->update([
+                    'kode_unit' => strtoupper(trim($validated['kode_unit'])),
+                    'status' => $statusBaru,
+                    'kondisi' => $validated['kondisi'],
+                    'catatan' => isset($validated['catatan']) ? trim((string) $validated['catatan']) : null,
+                ]);
+
+                $lockedAlat->syncStokFromUnits();
+
+                return 'updated';
+            });
+
+            if ($hasil === 'locked_active') {
+                return redirect()
+                    ->route('super_admin.inventaris.units', $peralatan)
+                    ->with('error', 'Status unit sedang disewa / dipinjam dan tidak dapat diubah manual. Selesaikan transaksi terkait terlebih dahulu.');
+            }
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('success', 'Data unit '.$unit->kode_unit.' berhasil diperbarui.');
+        } catch (Throwable $e) {
+            Log::error('Gagal memperbarui unit fisik peralatan', [
+                'peralatan_id' => $peralatan->id,
+                'unit_id' => $unit->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('error', 'Terjadi kesalahan saat memperbarui unit. Silakan coba lagi.');
+        }
+    }
+
+    /**
+     * Menghapus (soft delete) satu unit fisik jika tidak sedang aktif.
+     */
+    public function destroyUnit(Peralatan $peralatan, UnitPeralatan $unit): RedirectResponse
+    {
+        if ((int) $unit->peralatan_id !== (int) $peralatan->id) {
+            abort(404);
+        }
+
+        try {
+            $hasil = DB::transaction(function () use ($peralatan, $unit) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+                $lockedUnit = UnitPeralatan::whereKey($unit->id)->lockForUpdate()->firstOrFail();
+
+                if (in_array($lockedUnit->status, ['disewa', 'dipinjam', 'maintenance'], true)) {
+                    return 'active_unit';
+                }
+
+                $kode = $lockedUnit->kode_unit;
+                $lockedUnit->delete();
+                $lockedAlat->syncStokFromUnits();
+
+                return $kode;
+            });
+
+            if ($hasil === 'active_unit') {
+                return redirect()
+                    ->route('super_admin.inventaris.units', $peralatan)
+                    ->with('error', 'Unit tidak dapat dihapus karena sedang berstatus disewa, dipinjam, atau dalam maintenance.');
+            }
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('success', 'Unit '.$hasil.' berhasil dihapus.');
+        } catch (Throwable $e) {
+            Log::error('Gagal menghapus unit fisik peralatan', [
+                'peralatan_id' => $peralatan->id,
+                'unit_id' => $unit->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->route('super_admin.inventaris.units', $peralatan)
+                ->with('error', 'Terjadi kesalahan saat menghapus unit. Silakan coba lagi.');
+        }
     }
 }

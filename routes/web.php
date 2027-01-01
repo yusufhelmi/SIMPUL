@@ -136,6 +136,10 @@ Route::middleware('auth')->group(function () {
             Route::get('/inventaris/{peralatan}/edit', [InventarisController::class, 'edit'])->name('inventaris.edit');
             Route::put('/inventaris/{peralatan}', [InventarisController::class, 'update'])->name('inventaris.update');
             Route::delete('/inventaris/{peralatan}', [InventarisController::class, 'destroy'])->name('inventaris.destroy');
+            Route::get('/inventaris/{peralatan}/units', [InventarisController::class, 'units'])->name('inventaris.units');
+            Route::post('/inventaris/{peralatan}/units', [InventarisController::class, 'storeUnits'])->name('inventaris.units.store');
+            Route::put('/inventaris/{peralatan}/units/{unit}', [InventarisController::class, 'updateUnit'])->name('inventaris.units.update');
+            Route::delete('/inventaris/{peralatan}/units/{unit}', [InventarisController::class, 'destroyUnit'])->name('inventaris.units.destroy');
 
             Route::get('/verifikasi', [VerifikasiTransaksiController::class, 'index'])->name('verifikasi.index');
             Route::get('/verifikasi/{penyewaan}', [VerifikasiTransaksiController::class, 'show'])->name('verifikasi.show');
@@ -175,12 +179,19 @@ Route::middleware('auth')->group(function () {
         });
 });
 
-// Route::get('/setup-migrasi-sementara', function () {
-//     \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-//     $hasilMigrate = \Illuminate\Support\Facades\Artisan::output();
+Route::get('/setup-migrasi-sementara', function () {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        $hasilMigrate = \Illuminate\Support\Facades\Artisan::output();
 
-//     \Illuminate\Support\Facades\Artisan::call('optimize:clear');
-//     $hasilClear = \Illuminate\Support\Facades\Artisan::output();
+        \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+        $hasilClear = \Illuminate\Support\Facades\Artisan::output();
 
-//     return '<pre>' . e("=== MIGRATE ===\n" . $hasilMigrate . "\n=== CLEAR CACHE ===\n" . $hasilClear) . '</pre>';
-// });
+        return '<pre>' . e(
+            "=== MIGRATE ===\n" . $hasilMigrate .
+            "\n=== CLEAR CACHE ===\n" . $hasilClear
+        ) . '</pre>';
+    } catch (\Throwable $e) {
+        return response('<pre>' . e("ERROR:\n" . $e->getMessage()) . '</pre>', 500);
+    }
+});

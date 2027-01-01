@@ -150,9 +150,13 @@
         @if ($jenisLaporan === 'inventaris')
             <strong>Ringkasan:</strong>
             Total Jenis Alat: {{ $summary['total_jenis'] ?? 0 }} |
-            Total Stok Keseluruhan: {{ $summary['total_stok'] ?? 0 }} unit |
-            Total Stok Tersedia: {{ $summary['total_tersedia'] ?? 0 }} unit |
-            Unit Keluar / Terpakai: {{ $summary['total_terpakai'] ?? 0 }} unit
+            Total Stok: {{ $summary['total_stok'] ?? 0 }} |
+            Tersedia: {{ $summary['total_tersedia'] ?? 0 }} |
+            Disewa: {{ $summary['total_disewa'] ?? 0 }} |
+            Dipinjam: {{ $summary['total_dipinjam'] ?? 0 }} |
+            Maintenance: {{ $summary['total_maintenance'] ?? 0 }} |
+            Rusak: {{ $summary['total_rusak'] ?? 0 }} |
+            Hilang: {{ $summary['total_hilang'] ?? 0 }}
         @elseif ($jenisLaporan === 'peminjaman')
             <strong>Ringkasan:</strong>
             Total Transaksi: {{ $summary['total_transaksi'] ?? 0 }} |
@@ -184,8 +188,9 @@
                     <th>Kategori / Paket</th>
                     <th>Kondisi</th>
                     <th class="text-right">Tarif / Hari</th>
-                    <th class="text-center">Stok Total</th>
+                    <th class="text-center">Total</th>
                     <th class="text-center">Tersedia</th>
+                    <th class="text-center">Status Unit Lain</th>
                 </tr>
             </thead>
             <tbody>
@@ -193,6 +198,15 @@
                     @php
                         $satuanLabel = $alat->satuan ?: 'unit';
                         $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
+                        $hasUnitsRow = (int) ($alat->units_total_count ?? 0) > 0;
+                        $rowTotal = $hasUnitsRow ? (int) $alat->units_total_count : (int) $alat->stok_total;
+                        $rowTersedia = $hasUnitsRow ? (int) $alat->units_tersedia_count : (int) $alat->stok_tersedia;
+                        $statusLain = [];
+                        if ((int) ($alat->units_disewa_count ?? 0) > 0) $statusLain[] = 'Sewa: '.$alat->units_disewa_count;
+                        if ((int) ($alat->units_dipinjam_count ?? 0) > 0) $statusLain[] = 'Pinjam: '.$alat->units_dipinjam_count;
+                        if ((int) ($alat->units_maintenance_count ?? 0) > 0) $statusLain[] = 'Mnt: '.$alat->units_maintenance_count;
+                        if ((int) ($alat->units_rusak_count ?? 0) > 0) $statusLain[] = 'Rusak: '.$alat->units_rusak_count;
+                        if ((int) ($alat->units_hilang_count ?? 0) > 0) $statusLain[] = 'Hilang: '.$alat->units_hilang_count;
                     @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
@@ -210,12 +224,13 @@
                                 Rp {{ number_format((float) $alat->tarif_harian, 0, ',', '.') }}
                             @endif
                         </td>
-                        <td class="text-center">{{ $alat->stok_total }} {{ $satuanLabel }}</td>
-                        <td class="text-center">{{ $alat->stok_tersedia }} {{ $satuanLabel }}</td>
+                        <td class="text-center">{{ $rowTotal }} {{ $satuanLabel }}</td>
+                        <td class="text-center">{{ $rowTersedia }} {{ $satuanLabel }}</td>
+                        <td class="text-center">{{ ! empty($statusLain) ? implode(', ', $statusLain) : '-' }}</td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="9" class="text-center">Data rekapitulasi tidak ditemukan</td>
+                        <td colspan="10" class="text-center">Data rekapitulasi tidak ditemukan</td>
                     </tr>
                 @endforelse
             </tbody>
@@ -238,6 +253,12 @@
                         $itemText = $pinjam->detailPeminjamans
                             ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                             ->implode(', ');
+                        $pinjamUnitCodes = $pinjam->detailPeminjamans
+                            ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                            ->values();
+                        $pinjamUnitStr = $pinjamUnitCodes->isNotEmpty()
+                            ? $pinjamUnitCodes->take(6)->implode(', ').($pinjamUnitCodes->count() > 6 ? ' (+'.($pinjamUnitCodes->count() - 6).')' : '')
+                            : '';
                         $pjText = ! empty($pinjam->penanggung_jawab_nama)
                             ? $pinjam->penanggung_jawab_nama.(! empty($pinjam->penanggung_jawab_kode) ? ' ('.$pinjam->penanggung_jawab_kode.')' : '')
                             : '-';
@@ -253,7 +274,12 @@
                             s.d.
                             {{ $pinjam->tanggal_kembali?->format('Y-m-d') ?? ($pinjam->tanggal_kembali_rencana?->format('Y-m-d') ?? '-') }}
                         </td>
-                        <td>{{ $itemText !== '' ? $itemText : '-' }}</td>
+                        <td>
+                            {{ $itemText !== '' ? $itemText : '-' }}
+                            @if ($pinjamUnitStr !== '')
+                                <br><span style="font-size: 7.5px; color: #6E5D53;">Unit: {{ $pinjamUnitStr }}</span>
+                            @endif
+                        </td>
                         <td>{{ ucfirst((string) $pinjam->status) }}</td>
                     </tr>
                 @empty
@@ -309,7 +335,17 @@
                     @endphp
                     <tr>
                         <td class="text-center">{{ $index + 1 }}</td>
-                        <td>#{{ $sewa->kode_transaksi }}</td>
+                        <td>
+                            #{{ $sewa->kode_transaksi }}
+                            @php
+                                $sewaUnitCodes = $sewa->detailPenyewaans
+                                    ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                                    ->values();
+                            @endphp
+                            @if ($sewaUnitCodes->isNotEmpty())
+                                <br><span style="font-size: 7.2px; color: #6E5D53;">{{ $sewaUnitCodes->take(5)->implode(', ') }}@if ($sewaUnitCodes->count() > 5) (+{{ $sewaUnitCodes->count() - 5 }})@endif</span>
+                            @endif
+                        </td>
                         <td>{{ $sewa->user?->name ?? '-' }}</td>
                         <td>{{ $sewa->tanggal_mulai?->format('Y-m-d') }} s.d. {{ $sewa->tanggal_selesai?->format('Y-m-d') }}</td>
                         <td>{{ ucfirst(str_replace('_', ' ', (string) $sewa->status)) }}</td>

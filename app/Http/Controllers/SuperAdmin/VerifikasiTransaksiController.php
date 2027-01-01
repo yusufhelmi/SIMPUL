@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\DetailPenyewaanUnit;
 use App\Models\Penyewaan;
 use App\Models\Peralatan;
+use App\Models\UnitPeralatan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -121,9 +123,52 @@ class VerifikasiTransaksiController extends Controller
             'user',
             'verifikator',
             'detailPenyewaans.peralatan.kategori',
+            'detailPenyewaans.detailUnits.unitPeralatan',
         ]);
 
-        return view('super_admin.verifikasi.show', compact('penyewaan'));
+        // Siapkan unit tersedia per jenis alat untuk modal Setujui (pre-selected otomatis)
+        $availableUnitsByPeralatan = [];
+        $hasUnitsByPeralatan = [];
+
+        $peralatanIds = $penyewaan->detailPenyewaans
+            ->pluck('peralatan_id')
+            ->unique()
+            ->filter()
+            ->values()
+            ->all();
+
+        if (! empty($peralatanIds)) {
+            $existingUnitPids = UnitPeralatan::whereIn('peralatan_id', $peralatanIds)
+                ->select('peralatan_id')
+                ->distinct()
+                ->pluck('peralatan_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            foreach ($peralatanIds as $pid) {
+                $pid = (int) $pid;
+                $hasUnitsByPeralatan[$pid] = in_array($pid, $existingUnitPids, true);
+                $availableUnitsByPeralatan[$pid] = collect();
+            }
+
+            if ($penyewaan->status === 'menunggu_verifikasi') {
+                $grouped = UnitPeralatan::whereIn('peralatan_id', $peralatanIds)
+                    ->where('status', 'tersedia')
+                    ->orderBy('kode_unit')
+                    ->get()
+                    ->groupBy('peralatan_id');
+
+                foreach ($grouped as $pid => $units) {
+                    $availableUnitsByPeralatan[(int) $pid] = $units;
+                }
+            }
+        }
+
+        return view('super_admin.verifikasi.show', compact(
+            'penyewaan',
+            'availableUnitsByPeralatan',
+            'hasUnitsByPeralatan',
+        ));
     }
 
     /**
@@ -136,6 +181,9 @@ class VerifikasiTransaksiController extends Controller
             'pembayaran_diterima' => ['accepted'],
             'jaminan_diterima' => ['nullable', 'boolean'],
             'kwitansi' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'units' => ['nullable', 'array'],
+            'units.*' => ['array'],
+            'units.*.*' => ['integer'],
         ], [
             'tipe_bayar_awal.required' => 'Pilih konfirmasi pembayaran awal (DP 50% atau Lunas 100%).',
             'tipe_bayar_awal.in' => 'Pilihan pembayaran awal tidak valid.',
@@ -143,24 +191,28 @@ class VerifikasiTransaksiController extends Controller
             'kwitansi.file' => 'File kwitansi tidak valid.',
             'kwitansi.mimes' => 'Format kwitansi harus JPG, JPEG, PNG, atau PDF.',
             'kwitansi.max' => 'Ukuran file kwitansi maksimal 2 MB.',
+            'units.array' => 'Format pilihan unit fisik tidak valid.',
+            'units.*.*.integer' => 'ID unit fisik tidak valid.',
         ]);
 
         $kwitansiPayload = $request->hasFile('kwitansi')
             ? $this->buildKwitansiPayload($request->file('kwitansi'))
             : null;
 
-        $result = DB::transaction(function () use ($penyewaan, $validated, $request, $kwitansiPayload) {
+        $unitsInput = (array) ($validated['units'] ?? []);
+
+        $result = DB::transaction(function () use ($penyewaan, $validated, $request, $kwitansiPayload, $unitsInput) {
             $lockedPenyewaan = Penyewaan::whereKey($penyewaan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             if ($lockedPenyewaan->status !== 'menunggu_verifikasi') {
-                return 'already_processed';
+                return ['code' => 'already_processed'];
             }
 
-            $details = $lockedPenyewaan->detailPenyewaans()->get();
+            $details = $lockedPenyewaan->detailPenyewaans()->orderBy('id')->get();
             if ($details->isEmpty()) {
-                return 'empty_details';
+                return ['code' => 'empty_details'];
             }
 
             // Gabungkan kuantitas jika peralatan yang sama muncul lebih dari sekali
@@ -180,17 +232,140 @@ class VerifikasiTransaksiController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            // Deteksi peralatan mana saja yang sudah memakai sistem unit fisik (unit_peralatans)
+            $existingUnitPids = UnitPeralatan::whereIn('peralatan_id', $sortedIds)
+                ->select('peralatan_id')
+                ->distinct()
+                ->pluck('peralatan_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $hasUnitsMap = [];
             foreach ($sortedIds as $pid) {
-                $alat = $peralatans->get($pid);
-                $qtyDiminta = $qtyByPeralatan[$pid];
+                $hasUnitsMap[$pid] = in_array($pid, $existingUnitPids, true);
+            }
 
-                if (! $alat || $alat->stok_tersedia < $qtyDiminta) {
-                    return 'insufficient_stock';
+            // Validasi jumlah & keunikan ID unit yang dipilih untuk setiap detail yang memakai unit fisik
+            $selectedByDetail = [];
+            $allSelectedUnitIds = [];
+            $usedUnitIds = [];
+
+            foreach ($details as $detail) {
+                $pid = (int) $detail->peralatan_id;
+                $qty = (int) $detail->jumlah;
+                $alat = $peralatans->get($pid);
+
+                if (! $alat) {
+                    return ['code' => 'insufficient_stock'];
+                }
+
+                if (! $hasUnitsMap[$pid]) {
+                    continue;
+                }
+
+                $rawIds = (array) ($unitsInput[$detail->id] ?? []);
+                $cleanIds = array_values(array_unique(array_filter(array_map('intval', $rawIds), fn ($id) => $id > 0)));
+
+                if (count($cleanIds) !== $qty) {
+                    return [
+                        'code' => 'invalid_unit_selection',
+                        'message' => "Jumlah ID unit dipilih untuk {$alat->nama_alat} harus tepat {$qty} unit (saat ini dipilih ".count($cleanIds).' unit).',
+                    ];
+                }
+
+                foreach ($cleanIds as $uid) {
+                    if (isset($usedUnitIds[$uid])) {
+                        return [
+                            'code' => 'invalid_unit_selection',
+                            'message' => "Terdapat ID unit ganda pada pilihan untuk {$alat->nama_alat}. Pastikan setiap unit hanya dipilih satu kali.",
+                        ];
+                    }
+                    $usedUnitIds[$uid] = true;
+                    $allSelectedUnitIds[] = $uid;
+                }
+
+                $selectedByDetail[$detail->id] = $cleanIds;
+            }
+
+            // Kunci seluruh baris unit fisik terpilih secara terurut untuk mencegah double booking & deadlock
+            $lockedUnits = collect();
+            if (! empty($allSelectedUnitIds)) {
+                sort($allSelectedUnitIds);
+                $lockedUnits = UnitPeralatan::whereIn('id', $allSelectedUnitIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                foreach ($details as $detail) {
+                    if (! isset($selectedByDetail[$detail->id])) {
+                        continue;
+                    }
+
+                    $pid = (int) $detail->peralatan_id;
+                    $alat = $peralatans->get($pid);
+
+                    foreach ($selectedByDetail[$detail->id] as $uid) {
+                        $unit = $lockedUnits->get($uid);
+                        if (! $unit || (int) $unit->peralatan_id !== $pid) {
+                            return [
+                                'code' => 'invalid_unit_selection',
+                                'message' => "ID unit yang dipilih tidak cocok dengan peralatan {$alat->nama_alat}.",
+                            ];
+                        }
+                        if ($unit->status !== 'tersedia') {
+                            return [
+                                'code' => 'unit_unavailable',
+                                'message' => "Unit {$unit->kode_unit} ({$alat->nama_alat}) sudah tidak tersedia (status: {$unit->status}). Silakan pilih unit lain.",
+                            ];
+                        }
+                    }
                 }
             }
 
+            // Validasi fallback stok untuk peralatan lama yang belum memiliki baris di unit_peralatans
             foreach ($sortedIds as $pid) {
-                $peralatans->get($pid)->decrement('stok_tersedia', $qtyByPeralatan[$pid]);
+                if ($hasUnitsMap[$pid]) {
+                    continue;
+                }
+                $alat = $peralatans->get($pid);
+                if (! $alat || $alat->stok_tersedia < $qtyByPeralatan[$pid]) {
+                    return ['code' => 'insufficient_stock'];
+                }
+            }
+
+            // Terapkan perubahan unit fisik & sinkronisasi stok
+            $touchedPeralatanIds = [];
+            foreach ($details as $detail) {
+                $pid = (int) $detail->peralatan_id;
+                if (! isset($selectedByDetail[$detail->id])) {
+                    continue;
+                }
+
+                foreach ($selectedByDetail[$detail->id] as $uid) {
+                    $unit = $lockedUnits->get($uid);
+                    $unit->update(['status' => 'disewa']);
+
+                    DetailPenyewaanUnit::create([
+                        'detail_penyewaan_id' => $detail->id,
+                        'unit_peralatan_id' => $unit->id,
+                        'status_kembali' => 'belum',
+                        'kondisi_kembali' => null,
+                        'catatan_kembali' => null,
+                    ]);
+                }
+
+                $touchedPeralatanIds[$pid] = true;
+            }
+
+            foreach (array_keys($touchedPeralatanIds) as $pid) {
+                $peralatans->get($pid)?->syncStokFromUnits();
+            }
+
+            // Fallback pengurangan stok lama untuk peralatan tanpa unit fisik
+            foreach ($sortedIds as $pid) {
+                if (! $hasUnitsMap[$pid]) {
+                    $peralatans->get($pid)->decrement('stok_tersedia', $qtyByPeralatan[$pid]);
+                }
             }
 
             $totalBiaya = (float) ($lockedPenyewaan->total_biaya ?? 0);
@@ -222,24 +397,34 @@ class VerifikasiTransaksiController extends Controller
 
             $lockedPenyewaan->update($updateData);
 
-            return 'approved';
+            return ['code' => 'approved'];
         });
 
-        if ($result === 'already_processed') {
+        $code = $result['code'];
+
+        if ($code === 'already_processed') {
             return redirect()
                 ->route('super_admin.verifikasi.show', $penyewaan)
                 ->with('error', 'Transaksi ini sudah diproses sebelumnya dan tidak dapat disetujui lagi.');
         }
 
-        if ($result === 'empty_details') {
+        if ($code === 'empty_details') {
             return redirect()
                 ->route('super_admin.verifikasi.show', $penyewaan)
                 ->with('error', 'Transaksi tidak memiliki detail peralatan untuk disetujui.');
         }
 
-        if ($result === 'insufficient_stock') {
+        if ($code === 'invalid_unit_selection' || $code === 'unit_unavailable') {
             return redirect()
                 ->route('super_admin.verifikasi.show', $penyewaan)
+                ->withInput()
+                ->with('error', $result['message']);
+        }
+
+        if ($code === 'insufficient_stock') {
+            return redirect()
+                ->route('super_admin.verifikasi.show', $penyewaan)
+                ->withInput()
                 ->with('error', 'Stok Alat Tidak Mencukupi untuk menyetujui pengajuan ini');
         }
 
@@ -349,10 +534,20 @@ class VerifikasiTransaksiController extends Controller
     public function complete(Request $request, Penyewaan $penyewaan): RedirectResponse
     {
         $denda = $this->validateDenda($request);
+        $request->validate([
+            'unit_returns' => ['nullable', 'array'],
+            'unit_returns.*.kondisi' => ['nullable', Rule::in(['baik', 'rusak', 'hilang'])],
+            'unit_returns.*.catatan' => ['nullable', 'string', 'max:255'],
+        ], [
+            'unit_returns.*.kondisi.in' => 'Kondisi pengembalian unit tidak valid.',
+            'unit_returns.*.catatan.max' => 'Catatan pengembalian unit maksimal 255 karakter.',
+        ]);
+
+        $unitReturns = (array) $request->input('unit_returns', []);
         $pelunasanDikonfirmasi = $request->boolean('pelunasan_diterima');
         $jaminanDikembalikan = $request->boolean('jaminan_dikembalikan');
 
-        $result = DB::transaction(function () use ($penyewaan, $denda, $pelunasanDikonfirmasi, $jaminanDikembalikan) {
+        $result = DB::transaction(function () use ($penyewaan, $denda, $unitReturns, $pelunasanDikonfirmasi, $jaminanDikembalikan) {
             $lockedPenyewaan = Penyewaan::whereKey($penyewaan->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -366,32 +561,112 @@ class VerifikasiTransaksiController extends Controller
                 return 'dp_unpaid';
             }
 
-            $details = $lockedPenyewaan->detailPenyewaans()->get();
+            $details = $lockedPenyewaan->detailPenyewaans()->with('detailUnits')->get();
 
-            // Gabungkan kuantitas jika peralatan yang sama muncul lebih dari sekali
-            $qtyByPeralatan = [];
-            foreach ($details as $detail) {
-                $pid = (int) $detail->peralatan_id;
-                $qtyByPeralatan[$pid] = ($qtyByPeralatan[$pid] ?? 0) + (int) $detail->jumlah;
-            }
-
-            // Urutkan ID peralatan agar penguncian baris bebas deadlock
-            ksort($qtyByPeralatan);
-            $sortedIds = array_keys($qtyByPeralatan);
-
-            if (! empty($sortedIds)) {
-                $peralatans = Peralatan::withTrashed()
-                    ->whereIn('id', $sortedIds)
+            // Kumpulkan seluruh peralatan_id untuk penguncian bebas deadlock
+            $allPeralatanIds = $details->pluck('peralatan_id')->unique()->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $peralatans = ! empty($allPeralatanIds)
+                ? Peralatan::withTrashed()
+                    ->whereIn('id', $allPeralatanIds)
                     ->orderBy('id')
                     ->lockForUpdate()
                     ->get()
-                    ->keyBy('id');
+                    ->keyBy('id')
+                : collect();
 
-                foreach ($sortedIds as $pid) {
-                    $alat = $peralatans->get($pid);
-                    if ($alat) {
-                        $alat->increment('stok_tersedia', $qtyByPeralatan[$pid]);
+            // Kumpulkan seluruh unit_peralatan_id yang terhubung pada transaksi ini
+            $allUnitIds = [];
+            foreach ($details as $detail) {
+                foreach ($detail->detailUnits as $du) {
+                    $allUnitIds[] = (int) $du->unit_peralatan_id;
+                }
+            }
+            $allUnitIds = array_values(array_unique($allUnitIds));
+            sort($allUnitIds);
+
+            $lockedUnits = ! empty($allUnitIds)
+                ? UnitPeralatan::withTrashed()
+                    ->whereIn('id', $allUnitIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id')
+                : collect();
+
+            $touchedUnitPeralatanIds = [];
+            $legacyQtyByPeralatan = [];
+
+            foreach ($details as $detail) {
+                $pid = (int) $detail->peralatan_id;
+
+                if ($detail->detailUnits->isEmpty()) {
+                    // Fallback transaksi lama (sebelum Tahap 4D)
+                    $legacyQtyByPeralatan[$pid] = ($legacyQtyByPeralatan[$pid] ?? 0) + (int) $detail->jumlah;
+                    continue;
+                }
+
+                $countRusak = 0;
+                $countHilang = 0;
+                $catatanRingkas = [];
+
+                foreach ($detail->detailUnits as $du) {
+                    $inputUnit = (array) ($unitReturns[$du->id] ?? []);
+                    $kondisiKembali = (string) ($inputUnit['kondisi'] ?? 'baik');
+                    if (! in_array($kondisiKembali, ['baik', 'rusak', 'hilang'], true)) {
+                        $kondisiKembali = 'baik';
                     }
+                    $catatanItem = trim((string) ($inputUnit['catatan'] ?? ''));
+                    $catatanItem = $catatanItem !== '' ? $catatanItem : null;
+
+                    $unit = $lockedUnits->get((int) $du->unit_peralatan_id);
+                    if ($unit) {
+                        if ($kondisiKembali === 'rusak') {
+                            $unit->update(['status' => 'rusak', 'kondisi' => 'rusak']);
+                            $countRusak++;
+                        } elseif ($kondisiKembali === 'hilang') {
+                            $unit->update(['status' => 'hilang', 'kondisi' => 'hilang']);
+                            $countHilang++;
+                        } else {
+                            $unit->update(['status' => 'tersedia', 'kondisi' => 'baik']);
+                        }
+
+                        if ($catatanItem !== null) {
+                            $catatanRingkas[] = $unit->kode_unit.': '.$catatanItem;
+                        }
+                    }
+
+                    $du->update([
+                        'status_kembali' => 'dikembalikan',
+                        'kondisi_kembali' => $kondisiKembali,
+                        'catatan_kembali' => $catatanItem,
+                    ]);
+                }
+
+                $summaryKondisi = 'baik';
+                if ($countHilang > 0 && $countRusak > 0) {
+                    $summaryKondisi = 'rusak_dan_hilang';
+                } elseif ($countHilang > 0) {
+                    $summaryKondisi = 'hilang';
+                } elseif ($countRusak > 0) {
+                    $summaryKondisi = 'rusak';
+                }
+
+                $detail->update([
+                    'kondisi_kembali' => $summaryKondisi,
+                    'catatan_kembali' => ! empty($catatanRingkas) ? implode('; ', $catatanRingkas) : null,
+                ]);
+
+                $touchedUnitPeralatanIds[$pid] = true;
+            }
+
+            foreach (array_keys($touchedUnitPeralatanIds) as $pid) {
+                $peralatans->get($pid)?->syncStokFromUnits();
+            }
+
+            foreach ($legacyQtyByPeralatan as $pid => $qty) {
+                $alat = $peralatans->get($pid);
+                if ($alat) {
+                    $alat->increment('stok_tersedia', $qty);
                 }
             }
 

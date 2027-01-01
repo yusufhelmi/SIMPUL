@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\DetailPeminjaman;
+use App\Models\DetailPeminjamanUnit;
 use App\Models\Instruktur;
 use App\Models\KeranjangInternal;
 use App\Models\MaintenanceAlat;
 use App\Models\PeminjamanInternal;
 use App\Models\Peralatan;
+use App\Models\UnitPeralatan;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -89,7 +91,9 @@ class PeminjamanInternalController extends Controller
         $peminjamanInternal->load([
             'user',
             'detailPeminjamans.peralatan.kategori',
+            'detailPeminjamans.detailUnits.unitPeralatan',
             'maintenanceAlats.peralatan',
+            'maintenanceAlats.unitPeralatan',
         ]);
 
         $context = $this->resolveContext();
@@ -146,6 +150,41 @@ class PeminjamanInternalController extends Controller
                 ->get();
         }
 
+        // Siapkan daftar unit fisik tersedia per peralatan untuk opsi collapsible "Pilih / ubah ID unit"
+        $targetIds = $mode === 'multi'
+            ? $cartItems->pluck('peralatan_id')->unique()->filter()->values()->all()
+            : $peralatans->pluck('id')->unique()->filter()->values()->all();
+
+        $availableUnitsByAlat = [];
+        $hasUnitsByAlat = [];
+
+        if (! empty($targetIds)) {
+            $existingUnitPids = UnitPeralatan::whereIn('peralatan_id', $targetIds)
+                ->select('peralatan_id')
+                ->distinct()
+                ->pluck('peralatan_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $groupedUnits = UnitPeralatan::whereIn('peralatan_id', $targetIds)
+                ->where('status', 'tersedia')
+                ->orderBy('kode_unit')
+                ->get()
+                ->groupBy('peralatan_id');
+
+            foreach ($targetIds as $pid) {
+                $pid = (int) $pid;
+                $hasUnitsByAlat[$pid] = in_array($pid, $existingUnitPids, true);
+                $availableUnitsByAlat[$pid] = $groupedUnits->get($pid, collect())
+                    ->map(fn (UnitPeralatan $u) => [
+                        'id' => (int) $u->id,
+                        'kode_unit' => (string) $u->kode_unit,
+                    ])
+                    ->values()
+                    ->all();
+            }
+        }
+
         $instrukturs = Instruktur::aktif()->orderBy('nama')->get();
 
         return view('admin.peminjaman.create', array_merge(compact(
@@ -154,7 +193,9 @@ class PeminjamanInternalController extends Controller
             'peralatans',
             'selectedPeralatanId',
             'selectedJumlah',
-            'instrukturs'
+            'instrukturs',
+            'availableUnitsByAlat',
+            'hasUnitsByAlat',
         ), $context));
     }
 
@@ -205,9 +246,13 @@ class PeminjamanInternalController extends Controller
             $rules['items.*.keranjang_id'] = ['required', 'integer'];
             $rules['items.*.peralatan_id'] = ['required', 'integer', 'exists:peralatans,id'];
             $rules['items.*.jumlah'] = ['required', 'integer', 'min:1'];
+            $rules['items.*.unit_ids'] = ['nullable', 'array'];
+            $rules['items.*.unit_ids.*'] = ['integer'];
         } else {
             $rules['peralatan_id'] = ['required', 'integer', 'exists:peralatans,id'];
             $rules['jumlah'] = ['required', 'integer', 'min:1'];
+            $rules['unit_ids'] = ['nullable', 'array'];
+            $rules['unit_ids.*'] = ['integer'];
         }
 
         $validated = $request->validate($rules, $messages);
@@ -218,6 +263,7 @@ class PeminjamanInternalController extends Controller
 
         $peminjaman = DB::transaction(function () use ($mode, $validated, $namaKegiatan, $keterangan) {
             $requestedQtyByPeralatan = [];
+            $manualUnitsByPeralatan = [];
             $selectedCartIds = [];
 
             if ($mode === 'multi') {
@@ -226,10 +272,23 @@ class PeminjamanInternalController extends Controller
                     $qty = (int) $row['jumlah'];
                     $selectedCartIds[] = (int) $row['keranjang_id'];
                     $requestedQtyByPeralatan[$pid] = ($requestedQtyByPeralatan[$pid] ?? 0) + $qty;
+
+                    $rawUnitIds = array_values(array_filter(array_map('intval', (array) ($row['unit_ids'] ?? [])), fn ($id) => $id > 0));
+                    if (! empty($rawUnitIds)) {
+                        $manualUnitsByPeralatan[$pid] = array_values(array_unique(array_merge(
+                            $manualUnitsByPeralatan[$pid] ?? [],
+                            $rawUnitIds
+                        )));
+                    }
                 }
             } else {
                 $pid = (int) $validated['peralatan_id'];
                 $requestedQtyByPeralatan[$pid] = (int) $validated['jumlah'];
+
+                $rawUnitIds = array_values(array_filter(array_map('intval', (array) ($validated['unit_ids'] ?? [])), fn ($id) => $id > 0));
+                if (! empty($rawUnitIds)) {
+                    $manualUnitsByPeralatan[$pid] = array_values(array_unique($rawUnitIds));
+                }
             }
 
             // Urutkan ID sebelum lockForUpdate untuk mencegah deadlock
@@ -242,8 +301,18 @@ class PeminjamanInternalController extends Controller
                 ->get()
                 ->keyBy('id');
 
+            $existingUnitPids = UnitPeralatan::whereIn('peralatan_id', $sortedIds)
+                ->select('peralatan_id')
+                ->distinct()
+                ->pluck('peralatan_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
             $errors = [];
-            foreach ($requestedQtyByPeralatan as $pid => $qty) {
+            $chosenUnitsByPeralatan = [];
+
+            foreach ($sortedIds as $pid) {
+                $qty = $requestedQtyByPeralatan[$pid];
                 $alat = $peralatans->get($pid);
 
                 if (! $alat || $alat->peruntukan !== 'internal') {
@@ -260,7 +329,57 @@ class PeminjamanInternalController extends Controller
                     continue;
                 }
 
-                if ($qty < 1 || $qty > $alat->stok_tersedia) {
+                $hasUnits = in_array($pid, $existingUnitPids, true);
+
+                if ($hasUnits) {
+                    $manualIds = $manualUnitsByPeralatan[$pid] ?? [];
+
+                    if (! empty($manualIds)) {
+                        if (count($manualIds) !== $qty) {
+                            $errors['units_'.$pid] = "Jumlah ID unit dipilih manual untuk {$alat->nama_alat} harus tepat {$qty} unit (dipilih ".count($manualIds).' unit). Kosongkan pilihan bila ingin dipilih otomatis.';
+
+                            continue;
+                        }
+
+                        sort($manualIds);
+                        $lockedUnits = UnitPeralatan::whereIn('id', $manualIds)
+                            ->orderBy('id')
+                            ->lockForUpdate()
+                            ->get();
+
+                        if ($lockedUnits->count() !== $qty) {
+                            $errors['units_'.$pid] = "Sebagian ID unit untuk {$alat->nama_alat} tidak ditemukan.";
+
+                            continue;
+                        }
+
+                        $invalidUnit = $lockedUnits->first(fn (UnitPeralatan $u) => (int) $u->peralatan_id !== $pid || $u->status !== 'tersedia');
+                        if ($invalidUnit) {
+                            $errors['units_'.$pid] = "Unit {$invalidUnit->kode_unit} ({$alat->nama_alat}) tidak tersedia atau bukan milik peralatan ini.";
+
+                            continue;
+                        }
+
+                        $chosenUnitsByPeralatan[$pid] = $lockedUnits;
+                    } else {
+                        // Otomatis ambil N unit pertama yang berstatus 'tersedia' (terurut kode_unit)
+                        $autoUnits = UnitPeralatan::where('peralatan_id', $pid)
+                            ->where('status', 'tersedia')
+                            ->orderBy('kode_unit')
+                            ->orderBy('id')
+                            ->lockForUpdate()
+                            ->limit($qty)
+                            ->get();
+
+                        if ($autoUnits->count() < $qty) {
+                            $errors['stok_'.$pid] = "Stok {$alat->nama_alat} tidak mencukupi (tersedia {$autoUnits->count()} unit, diminta {$qty} unit).";
+
+                            continue;
+                        }
+
+                        $chosenUnitsByPeralatan[$pid] = $autoUnits;
+                    }
+                } elseif ($qty < 1 || $qty > $alat->stok_tersedia) {
                     $errors['stok_'.$pid] = "Stok {$alat->nama_alat} tidak mencukupi (tersedia {$alat->stok_tersedia} unit, diminta {$qty} unit).";
                 }
             }
@@ -289,14 +408,29 @@ class PeminjamanInternalController extends Controller
                 $qty = $requestedQtyByPeralatan[$pid];
                 $alat = $peralatans->get($pid);
 
-                DetailPeminjaman::create([
+                $detail = DetailPeminjaman::create([
                     'peminjaman_internal_id' => $peminjaman->id,
                     'peralatan_id' => $pid,
                     'jumlah' => $qty,
                     'jumlah_dikembalikan' => 0,
                 ]);
 
-                $alat->decrement('stok_tersedia', $qty);
+                if (isset($chosenUnitsByPeralatan[$pid])) {
+                    foreach ($chosenUnitsByPeralatan[$pid] as $unit) {
+                        $unit->update(['status' => 'dipinjam']);
+                        DetailPeminjamanUnit::create([
+                            'detail_peminjaman_id' => $detail->id,
+                            'unit_peralatan_id' => $unit->id,
+                            'status_kembali' => 'belum',
+                            'tanggal_kembali' => null,
+                            'kondisi_kembali' => null,
+                            'catatan_kembali' => null,
+                        ]);
+                    }
+                    $alat->syncStokFromUnits();
+                } else {
+                    $alat->decrement('stok_tersedia', $qty);
+                }
             }
 
             if ($mode === 'multi' && ! empty($selectedCartIds)) {
@@ -480,6 +614,17 @@ class PeminjamanInternalController extends Controller
      */
     public function kembalikanBatch(Request $request, PeminjamanInternal $peminjamanInternal): RedirectResponse
     {
+        $rawUnitReturns = $request->input('unit_returns', []);
+        $selectedUnitReturns = [];
+
+        if (is_array($rawUnitReturns)) {
+            foreach ($rawUnitReturns as $detailUnitId => $row) {
+                if (is_array($row) && ! empty($row['selected'])) {
+                    $selectedUnitReturns[(int) $detailUnitId] = $row;
+                }
+            }
+        }
+
         $rawItems = $request->input('items', []);
         $selectedItems = [];
 
@@ -491,7 +636,7 @@ class PeminjamanInternalController extends Controller
             }
         }
 
-        if (empty($selectedItems)) {
+        if (empty($selectedUnitReturns) && empty($selectedItems)) {
             return back()
                 ->withInput()
                 ->withErrors(['items' => 'Pilih minimal satu alat yang akan dikembalikan.']);
@@ -500,16 +645,41 @@ class PeminjamanInternalController extends Controller
         $validated = $request->validate([
             'tanggal_kembali_aktual' => ['required', 'date'],
             'catatan_umum' => ['nullable', 'string', 'max:500'],
-            'items' => ['required', 'array'],
         ], [
             'tanggal_kembali_aktual.required' => 'Tanggal kembali wajib diisi.',
             'tanggal_kembali_aktual.date' => 'Format tanggal kembali tidak valid.',
             'catatan_umum.max' => 'Catatan umum maksimal 500 karakter.',
-            'items.required' => 'Pilih minimal satu alat yang akan dikembalikan.',
         ]);
 
-        // Validasi per baris item yang tercentang saja
+        // Validasi per unit fisik terpilih
         $itemErrors = [];
+        $parsedUnitReturns = [];
+
+        foreach ($selectedUnitReturns as $duId => $row) {
+            if ($duId <= 0) {
+                $itemErrors['items'] = 'Data unit fisik yang dipilih tidak valid.';
+
+                continue;
+            }
+
+            $kondisi = (string) ($row['kondisi_kembali'] ?? 'baik');
+            $catatanItem = trim((string) ($row['catatan_kembali'] ?? ''));
+
+            if (! in_array($kondisi, ['baik', 'rusak', 'hilang'], true)) {
+                $itemErrors["unit_returns.{$duId}.kondisi_kembali"] = 'Kondisi kembali unit tidak valid.';
+            }
+
+            if (mb_strlen($catatanItem) > 255) {
+                $itemErrors["unit_returns.{$duId}.catatan_kembali"] = 'Catatan unit maksimal 255 karakter.';
+            }
+
+            $parsedUnitReturns[$duId] = [
+                'kondisi_kembali' => $kondisi,
+                'catatan_kembali' => $catatanItem,
+            ];
+        }
+
+        // Validasi per baris item legacy (tanpa detail_peminjaman_units)
         $parsedItems = [];
 
         foreach ($selectedItems as $detailId => $row) {
@@ -548,7 +718,7 @@ class PeminjamanInternalController extends Controller
 
         $catatanUmum = trim((string) ($validated['catatan_umum'] ?? ''));
 
-        $result = DB::transaction(function () use ($peminjamanInternal, $validated, $parsedItems, $catatanUmum) {
+        $result = DB::transaction(function () use ($peminjamanInternal, $validated, $parsedUnitReturns, $parsedItems, $catatanUmum) {
             $peminjaman = PeminjamanInternal::whereKey($peminjamanInternal->id)
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -568,127 +738,258 @@ class PeminjamanInternalController extends Controller
                 ]);
             }
 
-            // Urutkan ID baris detail sebelum lockForUpdate agar bebas deadlock
-            $sortedDetailIds = array_keys($parsedItems);
-            sort($sortedDetailIds);
-
-            $details = DetailPeminjaman::whereIn('id', $sortedDetailIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            $errors = [];
-            $peralatanIds = [];
-
-            foreach ($sortedDetailIds as $detailId) {
-                $detail = $details->get($detailId);
-
-                if (! $detail || (int) $detail->peminjaman_internal_id !== (int) $peminjaman->id) {
-                    $errors['items'] = 'Terdapat item alat yang bukan bagian dari transaksi ini.';
-
-                    continue;
-                }
-
-                $sisa = (int) $detail->jumlah - (int) $detail->jumlah_dikembalikan;
-                $qtyKembali = $parsedItems[$detailId]['jumlah_dikembalikan'];
-
-                if ($sisa <= 0) {
-                    $errors["items.{$detailId}.jumlah_dikembalikan"] = 'Baris alat ini sudah dikembalikan penuh sebelumnya.';
-
-                    continue;
-                }
-
-                if ($qtyKembali > $sisa) {
-                    $errors["items.{$detailId}.jumlah_dikembalikan"] = "Jumlah dikembalikan melebihi sisa unit yang belum kembali ({$sisa} unit).";
-
-                    continue;
-                }
-
-                $peralatanIds[] = (int) $detail->peralatan_id;
-            }
-
-            if (! empty($errors)) {
-                throw ValidationException::withMessages($errors);
-            }
-
-            // Urutkan ID peralatan sebelum lockForUpdate agar bebas deadlock
-            $peralatanIds = array_values(array_unique($peralatanIds));
-            sort($peralatanIds);
-
-            $peralatans = Peralatan::withTrashed()
-                ->whereIn('id', $peralatanIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            // Validasi catatan kerusakan wajib jika kondisi rusak (sesuai konvensi asli storeReturn)
-            foreach ($sortedDetailIds as $detailId) {
-                $detail = $details->get($detailId);
-                $alat = $peralatans->get($detail->peralatan_id);
-                $row = $parsedItems[$detailId];
-
-                if ($row['kondisi_kembali'] === 'rusak' && $row['catatan_kondisi'] === '' && $catatanUmum === '') {
-                    $namaAlat = $alat?->nama_alat ?? "ID #{$detail->peralatan_id}";
-                    $errors["items.{$detailId}.catatan_kondisi"] = "Catatan kerusakan wajib diisi untuk {$namaAlat} apabila kondisi barang Rusak.";
-                }
-            }
-
-            if (! empty($errors)) {
-                throw ValidationException::withMessages($errors);
-            }
-
             $totalUnitDiproses = 0;
+            $touchedDetailIds = [];
             $kodeMaintenances = [];
 
-            foreach ($sortedDetailIds as $detailId) {
-                $detail = $details->get($detailId);
-                $alat = $peralatans->get($detail->peralatan_id);
-                $row = $parsedItems[$detailId];
+            // --- Bagian 1: Pengembalian per ID unit fisik (4D) ---
+            if (! empty($parsedUnitReturns)) {
+                $sortedDuIds = array_keys($parsedUnitReturns);
+                sort($sortedDuIds);
 
-                $qtyKembali = $row['jumlah_dikembalikan'];
-                $kondisi = $row['kondisi_kembali'];
-                $catatanGabungInput = $row['catatan_kondisi'] !== ''
-                    ? ($catatanUmum !== '' ? $row['catatan_kondisi'].' | '.$catatanUmum : $row['catatan_kondisi'])
-                    : $catatanUmum;
+                $detailUnits = DetailPeminjamanUnit::whereIn('id', $sortedDuIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-                $labelKondisi = $kondisi === 'rusak' ? 'Rusak' : 'Baik';
-                $entryCatatan = "[{$tglKembali->format('d-m-Y')} | {$qtyKembali} unit | {$labelKondisi}]"
-                    .($catatanGabungInput !== '' ? " {$catatanGabungInput}" : '');
+                $duDetailIds = $detailUnits->pluck('detail_peminjaman_id')->unique()->sort()->values()->all();
+                $duDetails = DetailPeminjaman::whereIn('id', $duDetailIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-                $catatanAkhir = trim(($detail->catatan_kondisi ? $detail->catatan_kondisi."\n" : '').$entryCatatan);
+                $unitIds = $detailUnits->pluck('unit_peralatan_id')->unique()->sort()->values()->all();
+                $lockedUnits = UnitPeralatan::withTrashed()
+                    ->whereIn('id', $unitIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-                $detail->update([
-                    'jumlah_dikembalikan' => (int) $detail->jumlah_dikembalikan + $qtyKembali,
-                    'tanggal_kembali' => $tglKembali->toDateString(),
-                    'kondisi_kembali' => $kondisi,
-                    'catatan_kondisi' => $catatanAkhir,
-                ]);
+                $pidList = $duDetails->pluck('peralatan_id')->unique()->sort()->values()->all();
+                $lockedPeralatans = Peralatan::withTrashed()
+                    ->whereIn('id', $pidList)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
 
-                if ($kondisi === 'baik') {
-                    if ($alat) {
-                        $alat->increment('stok_tersedia', $qtyKembali);
+                // Validasi kepemilikan & belum dikembalikan
+                foreach ($sortedDuIds as $duId) {
+                    $du = $detailUnits->get($duId);
+                    $parentDetail = $du ? $duDetails->get($du->detail_peminjaman_id) : null;
+
+                    if (! $du || ! $parentDetail || (int) $parentDetail->peminjaman_internal_id !== (int) $peminjaman->id) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Terdapat unit fisik yang bukan bagian dari transaksi ini.',
+                        ]);
                     }
-                } else {
-                    $kodeMaintenance = $this->generateKodeMaintenance();
-                    $kodeMaintenances[] = $kodeMaintenance;
 
-                    MaintenanceAlat::create([
-                        'kode_maintenance' => $kodeMaintenance,
-                        'peralatan_id' => $detail->peralatan_id,
-                        'user_id' => Auth::id(),
-                        'peminjaman_internal_id' => $peminjaman->id,
-                        'jumlah' => $qtyKembali,
-                        'tanggal_mulai' => $tglKembali->toDateString(),
-                        'tanggal_selesai' => null,
-                        'deskripsi_kerusakan' => $catatanGabungInput,
-                        'biaya_perawatan' => 0,
-                        'status_kondisi' => 'rusak',
+                    if ($du->status_kembali === 'dikembalikan') {
+                        throw ValidationException::withMessages([
+                            'items' => 'Sebagian unit yang dipilih sudah dikembalikan sebelumnya.',
+                        ]);
+                    }
+                }
+
+                $countByDetail = [];
+                $noteByDetail = [];
+                $hasRusakByDetail = [];
+                $touchedUnitPeralatanIds = [];
+
+                foreach ($sortedDuIds as $duId) {
+                    $du = $detailUnits->get($duId);
+                    $parentDetail = $duDetails->get($du->detail_peminjaman_id);
+                    $unit = $lockedUnits->get($du->unit_peralatan_id);
+                    $row = $parsedUnitReturns[$duId];
+
+                    $kondisi = $row['kondisi_kembali'];
+                    $catatanGabung = $row['catatan_kembali'] !== ''
+                        ? ($catatanUmum !== '' ? $row['catatan_kembali'].' | '.$catatanUmum : $row['catatan_kembali'])
+                        : $catatanUmum;
+
+                    $du->update([
+                        'status_kembali' => 'dikembalikan',
+                        'tanggal_kembali' => $tglKembali->toDateString(),
+                        'kondisi_kembali' => $kondisi,
+                        'catatan_kembali' => $catatanGabung !== '' ? $catatanGabung : null,
+                    ]);
+
+                    if ($unit) {
+                        if ($kondisi === 'rusak') {
+                            $unit->update(['status' => 'rusak', 'kondisi' => 'rusak']);
+                            $kodeMaintenance = $this->generateKodeMaintenance();
+                            $kodeMaintenances[] = $kodeMaintenance;
+
+                            MaintenanceAlat::create([
+                                'kode_maintenance' => $kodeMaintenance,
+                                'peralatan_id' => $parentDetail->peralatan_id,
+                                'unit_peralatan_id' => $unit->id,
+                                'user_id' => Auth::id(),
+                                'peminjaman_internal_id' => $peminjaman->id,
+                                'jumlah' => 1,
+                                'tanggal_mulai' => $tglKembali->toDateString(),
+                                'tanggal_selesai' => null,
+                                'deskripsi_kerusakan' => $catatanGabung !== '' ? $catatanGabung : "Dilaporkan rusak saat pengembalian internal unit {$unit->kode_unit}.",
+                                'biaya_perawatan' => 0,
+                                'status_kondisi' => 'rusak',
+                            ]);
+                            $hasRusakByDetail[$parentDetail->id] = true;
+                        } elseif ($kondisi === 'hilang') {
+                            $unit->update(['status' => 'hilang', 'kondisi' => 'hilang']);
+                            $hasRusakByDetail[$parentDetail->id] = true;
+                        } else {
+                            $unit->update(['status' => 'tersedia', 'kondisi' => 'baik']);
+                        }
+
+                        $noteByDetail[$parentDetail->id][] = $unit->kode_unit.': '.ucfirst($kondisi).($catatanGabung !== '' ? " ({$catatanGabung})" : '');
+                    }
+
+                    $countByDetail[$parentDetail->id] = ($countByDetail[$parentDetail->id] ?? 0) + 1;
+                    $touchedUnitPeralatanIds[(int) $parentDetail->peralatan_id] = true;
+                    $touchedDetailIds[$parentDetail->id] = true;
+                    $totalUnitDiproses++;
+                }
+
+                foreach ($countByDetail as $detailId => $cnt) {
+                    $parentDetail = $duDetails->get($detailId);
+                    $entryCatatan = "[{$tglKembali->format('d-m-Y')} | {$cnt} unit] ".implode(', ', $noteByDetail[$detailId] ?? []);
+                    $catatanAkhir = trim(($parentDetail->catatan_kondisi ? $parentDetail->catatan_kondisi."\n" : '').$entryCatatan);
+
+                    $parentDetail->update([
+                        'jumlah_dikembalikan' => min((int) $parentDetail->jumlah, (int) $parentDetail->jumlah_dikembalikan + $cnt),
+                        'tanggal_kembali' => $tglKembali->toDateString(),
+                        'kondisi_kembali' => ! empty($hasRusakByDetail[$detailId]) ? 'rusak' : 'baik',
+                        'catatan_kondisi' => $catatanAkhir,
                     ]);
                 }
 
-                $totalUnitDiproses += $qtyKembali;
+                foreach (array_keys($touchedUnitPeralatanIds) as $pid) {
+                    $lockedPeralatans->get($pid)?->syncStokFromUnits();
+                }
+            }
+
+            // --- Bagian 2: Fallback pengembalian legacy (baris tanpa detail_peminjaman_units) ---
+            if (! empty($parsedItems)) {
+                $sortedDetailIds = array_keys($parsedItems);
+                sort($sortedDetailIds);
+
+                $details = DetailPeminjaman::whereIn('id', $sortedDetailIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                $errors = [];
+                $peralatanIds = [];
+
+                foreach ($sortedDetailIds as $detailId) {
+                    $detail = $details->get($detailId);
+
+                    if (! $detail || (int) $detail->peminjaman_internal_id !== (int) $peminjaman->id) {
+                        $errors['items'] = 'Terdapat item alat yang bukan bagian dari transaksi ini.';
+
+                        continue;
+                    }
+
+                    $sisa = (int) $detail->jumlah - (int) $detail->jumlah_dikembalikan;
+                    $qtyKembali = $parsedItems[$detailId]['jumlah_dikembalikan'];
+
+                    if ($sisa <= 0) {
+                        $errors["items.{$detailId}.jumlah_dikembalikan"] = 'Baris alat ini sudah dikembalikan penuh sebelumnya.';
+
+                        continue;
+                    }
+
+                    if ($qtyKembali > $sisa) {
+                        $errors["items.{$detailId}.jumlah_dikembalikan"] = "Jumlah dikembalikan melebihi sisa unit yang belum kembali ({$sisa} unit).";
+
+                        continue;
+                    }
+
+                    $peralatanIds[] = (int) $detail->peralatan_id;
+                }
+
+                if (! empty($errors)) {
+                    throw ValidationException::withMessages($errors);
+                }
+
+                $peralatanIds = array_values(array_unique($peralatanIds));
+                sort($peralatanIds);
+
+                $peralatans = Peralatan::withTrashed()
+                    ->whereIn('id', $peralatanIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                foreach ($sortedDetailIds as $detailId) {
+                    $detail = $details->get($detailId);
+                    $alat = $peralatans->get($detail->peralatan_id);
+                    $row = $parsedItems[$detailId];
+
+                    if ($row['kondisi_kembali'] === 'rusak' && $row['catatan_kondisi'] === '' && $catatanUmum === '') {
+                        $namaAlat = $alat?->nama_alat ?? "ID #{$detail->peralatan_id}";
+                        $errors["items.{$detailId}.catatan_kondisi"] = "Catatan kerusakan wajib diisi untuk {$namaAlat} apabila kondisi barang Rusak.";
+                    }
+                }
+
+                if (! empty($errors)) {
+                    throw ValidationException::withMessages($errors);
+                }
+
+                foreach ($sortedDetailIds as $detailId) {
+                    $detail = $details->get($detailId);
+                    $alat = $peralatans->get($detail->peralatan_id);
+                    $row = $parsedItems[$detailId];
+
+                    $qtyKembali = $row['jumlah_dikembalikan'];
+                    $kondisi = $row['kondisi_kembali'];
+                    $catatanGabungInput = $row['catatan_kondisi'] !== ''
+                        ? ($catatanUmum !== '' ? $row['catatan_kondisi'].' | '.$catatanUmum : $row['catatan_kondisi'])
+                        : $catatanUmum;
+
+                    $labelKondisi = $kondisi === 'rusak' ? 'Rusak' : 'Baik';
+                    $entryCatatan = "[{$tglKembali->format('d-m-Y')} | {$qtyKembali} unit | {$labelKondisi}]"
+                        .($catatanGabungInput !== '' ? " {$catatanGabungInput}" : '');
+
+                    $catatanAkhir = trim(($detail->catatan_kondisi ? $detail->catatan_kondisi."\n" : '').$entryCatatan);
+
+                    $detail->update([
+                        'jumlah_dikembalikan' => (int) $detail->jumlah_dikembalikan + $qtyKembali,
+                        'tanggal_kembali' => $tglKembali->toDateString(),
+                        'kondisi_kembali' => $kondisi,
+                        'catatan_kondisi' => $catatanAkhir,
+                    ]);
+
+                    if ($kondisi === 'baik') {
+                        if ($alat) {
+                            $alat->increment('stok_tersedia', $qtyKembali);
+                        }
+                    } else {
+                        $kodeMaintenance = $this->generateKodeMaintenance();
+                        $kodeMaintenances[] = $kodeMaintenance;
+
+                        MaintenanceAlat::create([
+                            'kode_maintenance' => $kodeMaintenance,
+                            'peralatan_id' => $detail->peralatan_id,
+                            'user_id' => Auth::id(),
+                            'peminjaman_internal_id' => $peminjaman->id,
+                            'jumlah' => $qtyKembali,
+                            'tanggal_mulai' => $tglKembali->toDateString(),
+                            'tanggal_selesai' => null,
+                            'deskripsi_kerusakan' => $catatanGabungInput,
+                            'biaya_perawatan' => 0,
+                            'status_kondisi' => 'rusak',
+                        ]);
+                    }
+
+                    $touchedDetailIds[$detailId] = true;
+                    $totalUnitDiproses += $qtyKembali;
+                }
             }
 
             // Cek ulang apakah seluruh baris pada transaksi sudah kembali penuh
@@ -704,7 +1005,7 @@ class PeminjamanInternalController extends Controller
             }
 
             return [
-                'jumlah_baris' => count($sortedDetailIds),
+                'jumlah_baris' => count($touchedDetailIds),
                 'total_unit' => $totalUnitDiproses,
                 'kode_maintenances' => $kodeMaintenances,
                 'selesai_penuh' => ! $masihAdaSisa,

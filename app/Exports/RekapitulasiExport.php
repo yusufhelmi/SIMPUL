@@ -27,7 +27,10 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
     {
         if ($this->jenisLaporan === 'inventaris') {
             return $this->rows->values()->map(function ($alat, int $index) {
-                $terpakai = max(0, (int) $alat->stok_total - (int) $alat->stok_tersedia);
+                $hasUnits = (int) ($alat->units_total_count ?? 0) > 0;
+                $stokTotal = $hasUnits ? (int) $alat->units_total_count : (int) $alat->stok_total;
+                $stokTersedia = $hasUnits ? (int) $alat->units_tersedia_count : (int) $alat->stok_tersedia;
+                $terpakai = max(0, $stokTotal - $stokTersedia);
                 $isInternal = ($alat->peruntukan ?? 'publik') === 'internal';
                 $tarifCell = $isInternal
                     ? '-'
@@ -41,8 +44,13 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                     $this->sanitizeCell($alat->kategori?->nama_kategori ?? '-'),
                     $this->sanitizeCell(ucfirst(str_replace('_', ' ', (string) $alat->kondisi))),
                     $tarifCell,
-                    (int) $alat->stok_total,
-                    (int) $alat->stok_tersedia,
+                    $stokTotal,
+                    $stokTersedia,
+                    (int) ($alat->units_disewa_count ?? 0),
+                    (int) ($alat->units_dipinjam_count ?? 0),
+                    (int) ($alat->units_maintenance_count ?? 0),
+                    (int) ($alat->units_rusak_count ?? 0),
+                    (int) ($alat->units_hilang_count ?? 0),
                     $terpakai,
                     $this->sanitizeCell($alat->satuan ?: 'unit'),
                 ];
@@ -54,6 +62,11 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 $items = $pinjam->detailPeminjamans
                     ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                     ->implode(', ');
+
+                $unitCodes = $pinjam->detailPeminjamans
+                    ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                    ->values();
+                $unitSummary = $this->formatUnitCodes($unitCodes, 10);
 
                 $totalUnit = (int) $pinjam->detailPeminjamans->sum('jumlah');
                 $pjText = ! empty($pinjam->penanggung_jawab_nama)
@@ -69,6 +82,7 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                     $this->sanitizeCell($pinjam->tanggal_pinjam?->format('Y-m-d') ?? '-'),
                     $this->sanitizeCell($pinjam->tanggal_kembali?->format('Y-m-d') ?? ($pinjam->tanggal_kembali_rencana?->format('Y-m-d') ?? '-')),
                     $this->sanitizeCell($items !== '' ? $items : '-'),
+                    $this->sanitizeCell($unitSummary),
                     $totalUnit,
                     $this->sanitizeCell(ucfirst((string) $pinjam->status)),
                 ];
@@ -82,6 +96,11 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
             $items = $sewa->detailPenyewaans
                 ->map(fn ($d) => ($d->peralatan?->nama_alat ?? 'Alat').' ('.$d->jumlah.')')
                 ->implode(', ');
+
+            $unitCodes = $sewa->detailPenyewaans
+                ->flatMap(fn ($d) => $d->detailUnits->map(fn ($du) => $du->unitPeralatan?->kode_unit)->filter())
+                ->values();
+            $unitSummary = $this->formatUnitCodes($unitCodes, 10);
 
             $isPemasukanSah = in_array((string) $sewa->status, $statusPemasukanSah, true);
             $nominalPengajuan = (float) ($sewa->total_biaya ?? 0);
@@ -115,6 +134,7 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 $this->sanitizeCell($sewa->kode_transaksi),
                 $this->sanitizeCell($sewa->user?->name ?? '-'),
                 $this->sanitizeCell($items !== '' ? $items : '-'),
+                $this->sanitizeCell($unitSummary),
                 $this->sanitizeCell($sewa->tanggal_mulai?->format('Y-m-d') ?? '-'),
                 $this->sanitizeCell($sewa->tanggal_selesai?->format('Y-m-d') ?? '-'),
                 (int) ($sewa->durasi_hari ?? 0),
@@ -145,8 +165,13 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 'Kondisi',
                 'Tarif Harian (Rp)',
                 'Stok Total',
-                'Stok Tersedia',
-                'Unit Keluar / Terpakai',
+                'Tersedia',
+                'Disewa',
+                'Dipinjam',
+                'Maintenance',
+                'Rusak',
+                'Hilang',
+                'Total Keluar / Non-Tersedia',
                 'Satuan',
             ];
         }
@@ -161,6 +186,7 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
                 'Tanggal Pinjam',
                 'Tanggal Kembali',
                 'Detail Alat',
+                'Kode Unit',
                 'Total Unit',
                 'Status',
             ];
@@ -171,6 +197,7 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
             'Kode Transaksi',
             'Penyewa',
             'Detail Alat',
+            'Kode Unit',
             'Tanggal Mulai',
             'Tanggal Selesai',
             'Durasi (Hari)',
@@ -213,5 +240,22 @@ class RekapitulasiExport implements FromCollection, WithHeadings, WithTitle, Sho
         }
 
         return $value;
+    }
+
+    /**
+     * Ringkas daftar kode unit fisik agar rapi di kolom Excel.
+     *
+     * @param  Collection<int, mixed>  $unitCodes
+     */
+    private function formatUnitCodes(Collection $unitCodes, int $limit = 10): string
+    {
+        if ($unitCodes->isEmpty()) {
+            return '-';
+        }
+
+        $shown = $unitCodes->take($limit)->implode(', ');
+        $extra = $unitCodes->count() - $limit;
+
+        return $extra > 0 ? $shown." (+{$extra} lainnya)" : $shown;
     }
 }

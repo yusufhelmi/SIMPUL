@@ -25,6 +25,7 @@ class MaintenanceAlat extends Model
     protected $fillable = [
         'kode_maintenance',
         'peralatan_id',
+        'unit_peralatan_id',
         'user_id',
         'peminjaman_internal_id',
         'jumlah',
@@ -56,6 +57,14 @@ class MaintenanceAlat extends Model
     public function peralatan(): BelongsTo
     {
         return $this->belongsTo(Peralatan::class)->withTrashed();
+    }
+
+    /**
+     * Get the specific physical unit under maintenance (nullable for legacy records).
+     */
+    public function unitPeralatan(): BelongsTo
+    {
+        return $this->belongsTo(UnitPeralatan::class, 'unit_peralatan_id')->withTrashed();
     }
 
     /**

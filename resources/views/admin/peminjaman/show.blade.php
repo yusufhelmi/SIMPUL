@@ -2,6 +2,54 @@
 
 @section('title', 'Detail Peminjaman ' . $peminjaman->kode_peminjaman)
 
+@push('styles')
+    <style>
+        .simpul-unit-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.3rem;
+            max-height: 82px;
+            overflow-y: auto;
+        }
+
+        .simpul-unit-chip {
+            font-family: var(--bs-font-monospace);
+            font-size: 0.72rem;
+            font-weight: 700;
+            padding: 0.14rem 0.45rem;
+            border-radius: 6px;
+            border: 1px solid var(--simpul-border);
+            background-color: var(--simpul-admin-sidebar-bg);
+            color: var(--simpul-primary);
+            white-space: nowrap;
+        }
+
+        .simpul-unit-chip--baik {
+            border-color: #a3cfbb;
+            background-color: #d1e7dd;
+            color: #0f5132;
+        }
+
+        .simpul-unit-chip--rusak {
+            border-color: #f1aeb5;
+            background-color: #f8d7da;
+            color: #842029;
+        }
+
+        .simpul-unit-chip--hilang {
+            border-color: #f1aeb5;
+            background-color: #f8d7da;
+            color: #842029;
+            text-decoration: line-through;
+        }
+
+        .simpul-unit-return-scroll {
+            max-height: 240px;
+            overflow-y: auto;
+        }
+    </style>
+@endpush
+
 @section('content')
     @php
         $details = $peminjaman->detailPeminjamans;
@@ -164,6 +212,36 @@
                                     <div class="text-muted" style="font-size: 0.74rem;">
                                         {{ $alat?->kode_alat ?? '-' }}
                                     </div>
+                                    @if ($detail->detailUnits->isNotEmpty())
+                                        <div class="simpul-unit-chips mt-2">
+                                            @foreach ($detail->detailUnits as $du)
+                                                @php
+                                                    $uKode = $du->unitPeralatan?->kode_unit ?? ('#'.$du->unit_peralatan_id);
+                                                    $isKembali = $du->status_kembali === 'dikembalikan';
+                                                    $uKondisi = $du->kondisi_kembali;
+                                                    if (! $isKembali) {
+                                                        $chipClass = '';
+                                                        $chipStatus = 'Dipinjam';
+                                                    } elseif ($uKondisi === 'rusak') {
+                                                        $chipClass = 'simpul-unit-chip--rusak';
+                                                        $chipStatus = 'Rusak';
+                                                    } elseif ($uKondisi === 'hilang') {
+                                                        $chipClass = 'simpul-unit-chip--hilang';
+                                                        $chipStatus = 'Hilang';
+                                                    } else {
+                                                        $chipClass = 'simpul-unit-chip--baik';
+                                                        $chipStatus = 'Baik';
+                                                    }
+                                                @endphp
+                                                <span
+                                                    class="simpul-unit-chip {{ $chipClass }}"
+                                                    title="{{ $chipStatus }}{{ $du->catatan_kembali ? ' — '.$du->catatan_kembali : '' }}"
+                                                >
+                                                    {{ $uKode }} &middot; {{ $chipStatus }}
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                     @if (! empty($detail->catatan_kondisi))
                                         <div
                                             class="mt-2 p-2 rounded-2 small"
@@ -244,7 +322,12 @@
                                             {{ $mnt->kode_maintenance }}
                                         </a>
                                     </td>
-                                    <td class="fw-semibold">{{ $mnt->peralatan?->nama_alat ?? 'Peralatan' }}</td>
+                                    <td class="fw-semibold">
+                                        {{ $mnt->peralatan?->nama_alat ?? 'Peralatan' }}
+                                        @if ($mnt->unitPeralatan)
+                                            <span class="simpul-unit-chip ms-1">{{ $mnt->unitPeralatan->kode_unit }}</span>
+                                        @endif
+                                    </td>
                                     <td class="text-center">{{ $mnt->jumlah }} unit</td>
                                     <td style="color: var(--simpul-text-muted);">{{ $mnt->deskripsi_kerusakan }}</td>
                                     <td class="text-end text-nowrap">
@@ -352,100 +435,202 @@
                                 @foreach ($unreturnedDetails as $detail)
                                     @php
                                         $alat = $detail->peralatan;
+                                        $hasDetailUnits = $detail->detailUnits->isNotEmpty();
+                                        $pendingUnits = $hasDetailUnits
+                                            ? $detail->detailUnits->filter(fn ($du) => $du->status_kembali !== 'dikembalikan')
+                                            : collect();
                                         $sisa = max(0, (int) $detail->jumlah - (int) $detail->jumlah_dikembalikan);
-                                        $oldItem = $isBatchValidation ? old("items.{$detail->id}") : null;
-                                        $isChecked = $isBatchValidation ? is_array($oldItem) && ! empty($oldItem['selected']) : true;
-                                        $valQty = $isChecked && isset($oldItem['jumlah_dikembalikan']) ? $oldItem['jumlah_dikembalikan'] : $sisa;
-                                        $valKondisi = $isChecked && isset($oldItem['kondisi_kembali']) ? $oldItem['kondisi_kembali'] : 'baik';
-                                        $valCatatan = $isChecked && isset($oldItem['catatan_kondisi']) ? $oldItem['catatan_kondisi'] : '';
                                     @endphp
-                                    <div
-                                        class="rounded-3 p-3 batch-return-row"
-                                        style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);"
-                                    >
-                                        <div class="d-flex align-items-start gap-3">
-                                            <div class="form-check pt-1 mb-0">
-                                                <input
-                                                    class="form-check-input simpul-round-checkbox batch-item-checkbox"
-                                                    type="checkbox"
-                                                    name="items[{{ $detail->id }}][selected]"
-                                                    value="1"
-                                                    id="batchCheck-{{ $detail->id }}"
-                                                    @checked($isChecked)
-                                                >
-                                            </div>
 
-                                            <div class="flex-grow-1 min-w-0">
-                                                <label for="batchCheck-{{ $detail->id }}" class="d-block mb-2" style="cursor: pointer;">
+                                    @if ($hasDetailUnits && $pendingUnits->isNotEmpty())
+                                        {{-- Mode Unit Fisik (Tahap 4D): checklist per ID unit, default tercentang semua --}}
+                                        <div
+                                            class="rounded-3 p-3 batch-unit-group"
+                                            style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);"
+                                            data-detail-id="{{ $detail->id }}"
+                                        >
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                                <div>
                                                     <span class="fw-bold d-block" style="color: var(--simpul-text);">
                                                         {{ $alat?->nama_alat ?? 'Peralatan' }}
                                                     </span>
                                                     <span class="small" style="color: var(--simpul-text-muted);">
-                                                        {{ $alat?->kode_alat ?? '-' }} &bull; Sisa belum kembali: <strong>{{ $sisa }} unit</strong>
+                                                        {{ $alat?->kode_alat ?? '-' }} &bull; Belum kembali: <strong>{{ $pendingUnits->count() }} unit</strong>
                                                     </span>
-                                                </label>
+                                                </div>
+                                                <div class="d-flex gap-1">
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-sm btn-simpul-outline py-0 px-2 btn-group-check-all"
+                                                        data-detail-id="{{ $detail->id }}"
+                                                        style="font-size: 0.72rem;"
+                                                    >
+                                                        Centang semua
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        class="btn btn-sm btn-simpul-outline py-0 px-2 btn-group-uncheck-all"
+                                                        data-detail-id="{{ $detail->id }}"
+                                                        style="font-size: 0.72rem;"
+                                                    >
+                                                        Lepas semua
+                                                    </button>
+                                                </div>
+                                            </div>
 
-                                                <div class="row g-2 batch-item-fields">
-                                                    <div class="col-12 col-sm-4">
-                                                        <label class="form-label simpul-form-label small mb-1" for="batchQty-{{ $detail->id }}">
-                                                            Jumlah Dikembalikan
-                                                        </label>
-                                                        <input
-                                                            type="number"
-                                                            id="batchQty-{{ $detail->id }}"
-                                                            name="items[{{ $detail->id }}][jumlah_dikembalikan]"
-                                                            value="{{ $valQty }}"
-                                                            min="1"
-                                                            max="{{ $sisa }}"
-                                                            class="form-control simpul-form-control batch-control @error("items.{$detail->id}.jumlah_dikembalikan") is-invalid @enderror"
-                                                            @disabled(! $isChecked)
-                                                            required
-                                                        >
-                                                        @error("items.{$detail->id}.jumlah_dikembalikan")
-                                                            <div class="invalid-feedback">{{ $message }}</div>
-                                                        @enderror
+                                            <div class="simpul-unit-return-scroll d-flex flex-column gap-2 pe-1">
+                                                @foreach ($pendingUnits as $du)
+                                                    @php
+                                                        $uKode = $du->unitPeralatan?->kode_unit ?? ('#'.$du->unit_peralatan_id);
+                                                        $oldDu = $isBatchValidation ? old("unit_returns.{$du->id}") : null;
+                                                        $duChecked = $isBatchValidation ? (is_array($oldDu) && ! empty($oldDu['selected'])) : true;
+                                                        $duKondisi = $duChecked && isset($oldDu['kondisi_kembali']) ? $oldDu['kondisi_kembali'] : 'baik';
+                                                        $duCatatan = $duChecked && isset($oldDu['catatan_kembali']) ? $oldDu['catatan_kembali'] : '';
+                                                    @endphp
+                                                    <div
+                                                        class="row g-2 align-items-center p-2 rounded-2 m-0 batch-unit-row"
+                                                        style="background-color: var(--simpul-surface); border: 1px solid var(--simpul-border);"
+                                                        data-detail-id="{{ $detail->id }}"
+                                                    >
+                                                        <div class="col-12 col-sm-3 mt-0 d-flex align-items-center gap-2">
+                                                            <input
+                                                                class="form-check-input simpul-round-checkbox batch-unit-checkbox m-0"
+                                                                type="checkbox"
+                                                                name="unit_returns[{{ $du->id }}][selected]"
+                                                                value="1"
+                                                                id="batchUnitCheck-{{ $du->id }}"
+                                                                data-detail-id="{{ $detail->id }}"
+                                                                @checked($duChecked)
+                                                            >
+                                                            <label for="batchUnitCheck-{{ $du->id }}" class="simpul-unit-chip m-0" style="cursor: pointer;">
+                                                                {{ $uKode }}
+                                                            </label>
+                                                        </div>
+                                                        <div class="col-12 col-sm-4 mt-0">
+                                                            <select
+                                                                name="unit_returns[{{ $du->id }}][kondisi_kembali]"
+                                                                class="form-select simpul-form-control py-1 px-2 small batch-control"
+                                                                @disabled(! $duChecked)
+                                                                required
+                                                            >
+                                                                <option value="baik" @selected($duKondisi === 'baik')>Baik (Tersedia)</option>
+                                                                <option value="rusak" @selected($duKondisi === 'rusak')>Rusak</option>
+                                                                <option value="hilang" @selected($duKondisi === 'hilang')>Hilang</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="col-12 col-sm-5 mt-0">
+                                                            <input
+                                                                type="text"
+                                                                name="unit_returns[{{ $du->id }}][catatan_kembali]"
+                                                                value="{{ $duCatatan }}"
+                                                                maxlength="255"
+                                                                class="form-control simpul-form-control py-1 px-2 small batch-control"
+                                                                placeholder="Catatan opsional..."
+                                                                @disabled(! $duChecked)
+                                                            >
+                                                        </div>
                                                     </div>
+                                                @endforeach
+                                            </div>
+                                        </div>
+                                    @else
+                                        {{-- Fallback transaksi lama (sebelum 4D): pengembalian berbasis kuantitas --}}
+                                        @php
+                                            $oldItem = $isBatchValidation ? old("items.{$detail->id}") : null;
+                                            $isChecked = $isBatchValidation ? is_array($oldItem) && ! empty($oldItem['selected']) : true;
+                                            $valQty = $isChecked && isset($oldItem['jumlah_dikembalikan']) ? $oldItem['jumlah_dikembalikan'] : $sisa;
+                                            $valKondisi = $isChecked && isset($oldItem['kondisi_kembali']) ? $oldItem['kondisi_kembali'] : 'baik';
+                                            $valCatatan = $isChecked && isset($oldItem['catatan_kondisi']) ? $oldItem['catatan_kondisi'] : '';
+                                        @endphp
+                                        <div
+                                            class="rounded-3 p-3 batch-return-row"
+                                            style="background-color: var(--simpul-admin-sidebar-bg); border: 1px solid var(--simpul-border);"
+                                        >
+                                            <div class="d-flex align-items-start gap-3">
+                                                <div class="form-check pt-1 mb-0">
+                                                    <input
+                                                        class="form-check-input simpul-round-checkbox batch-item-checkbox"
+                                                        type="checkbox"
+                                                        name="items[{{ $detail->id }}][selected]"
+                                                        value="1"
+                                                        id="batchCheck-{{ $detail->id }}"
+                                                        @checked($isChecked)
+                                                    >
+                                                </div>
 
-                                                    <div class="col-12 col-sm-4">
-                                                        <label class="form-label simpul-form-label small mb-1" for="batchKondisi-{{ $detail->id }}">
-                                                            Kondisi Kembali
-                                                        </label>
-                                                        <select
-                                                            id="batchKondisi-{{ $detail->id }}"
-                                                            name="items[{{ $detail->id }}][kondisi_kembali]"
-                                                            class="form-select simpul-form-control batch-control @error("items.{$detail->id}.kondisi_kembali") is-invalid @enderror"
-                                                            @disabled(! $isChecked)
-                                                            required
-                                                        >
-                                                            <option value="baik" @selected($valKondisi === 'baik')>Baik</option>
-                                                            <option value="rusak" @selected($valKondisi === 'rusak')>Rusak</option>
-                                                        </select>
-                                                        @error("items.{$detail->id}.kondisi_kembali")
-                                                            <div class="invalid-feedback">{{ $message }}</div>
-                                                        @enderror
-                                                    </div>
+                                                <div class="flex-grow-1 min-w-0">
+                                                    <label for="batchCheck-{{ $detail->id }}" class="d-block mb-2" style="cursor: pointer;">
+                                                        <span class="fw-bold d-block" style="color: var(--simpul-text);">
+                                                            {{ $alat?->nama_alat ?? 'Peralatan' }}
+                                                            <span class="badge bg-light text-muted border fw-normal ms-1" style="font-size: 0.68rem;">Transaksi lama</span>
+                                                        </span>
+                                                        <span class="small" style="color: var(--simpul-text-muted);">
+                                                            {{ $alat?->kode_alat ?? '-' }} &bull; Sisa belum kembali: <strong>{{ $sisa }} unit</strong>
+                                                        </span>
+                                                    </label>
 
-                                                    <div class="col-12 col-sm-4">
-                                                        <label class="form-label simpul-form-label small mb-1" for="batchNote-{{ $detail->id }}">
-                                                            Catatan Item <span class="text-muted fw-normal">(Opsional)</span>
-                                                        </label>
-                                                        <input
-                                                            type="text"
-                                                            id="batchNote-{{ $detail->id }}"
-                                                            name="items[{{ $detail->id }}][catatan_kondisi]"
-                                                            value="{{ $valCatatan }}"
-                                                            class="form-control simpul-form-control batch-control @error("items.{$detail->id}.catatan_kondisi") is-invalid @enderror"
-                                                            placeholder="Kondisi / kerusakan..."
-                                                            @disabled(! $isChecked)
-                                                        >
-                                                        @error("items.{$detail->id}.catatan_kondisi")
-                                                            <div class="invalid-feedback">{{ $message }}</div>
-                                                        @enderror
+                                                    <div class="row g-2 batch-item-fields">
+                                                        <div class="col-12 col-sm-4">
+                                                            <label class="form-label simpul-form-label small mb-1" for="batchQty-{{ $detail->id }}">
+                                                                Jumlah Dikembalikan
+                                                            </label>
+                                                            <input
+                                                                type="number"
+                                                                id="batchQty-{{ $detail->id }}"
+                                                                name="items[{{ $detail->id }}][jumlah_dikembalikan]"
+                                                                value="{{ $valQty }}"
+                                                                min="1"
+                                                                max="{{ $sisa }}"
+                                                                class="form-control simpul-form-control batch-control @error("items.{$detail->id}.jumlah_dikembalikan") is-invalid @enderror"
+                                                                @disabled(! $isChecked)
+                                                                required
+                                                            >
+                                                            @error("items.{$detail->id}.jumlah_dikembalikan")
+                                                                <div class="invalid-feedback">{{ $message }}</div>
+                                                            @enderror
+                                                        </div>
+
+                                                        <div class="col-12 col-sm-4">
+                                                            <label class="form-label simpul-form-label small mb-1" for="batchKondisi-{{ $detail->id }}">
+                                                                Kondisi Kembali
+                                                            </label>
+                                                            <select
+                                                                id="batchKondisi-{{ $detail->id }}"
+                                                                name="items[{{ $detail->id }}][kondisi_kembali]"
+                                                                class="form-select simpul-form-control batch-control @error("items.{$detail->id}.kondisi_kembali") is-invalid @enderror"
+                                                                @disabled(! $isChecked)
+                                                                required
+                                                            >
+                                                                <option value="baik" @selected($valKondisi === 'baik')>Baik</option>
+                                                                <option value="rusak" @selected($valKondisi === 'rusak')>Rusak</option>
+                                                            </select>
+                                                            @error("items.{$detail->id}.kondisi_kembali")
+                                                                <div class="invalid-feedback">{{ $message }}</div>
+                                                            @enderror
+                                                        </div>
+
+                                                        <div class="col-12 col-sm-4">
+                                                            <label class="form-label simpul-form-label small mb-1" for="batchNote-{{ $detail->id }}">
+                                                                Catatan Item <span class="text-muted fw-normal">(Opsional)</span>
+                                                            </label>
+                                                            <input
+                                                                type="text"
+                                                                id="batchNote-{{ $detail->id }}"
+                                                                name="items[{{ $detail->id }}][catatan_kondisi]"
+                                                                value="{{ $valCatatan }}"
+                                                                class="form-control simpul-form-control batch-control @error("items.{$detail->id}.catatan_kondisi") is-invalid @enderror"
+                                                                placeholder="Kondisi / kerusakan..."
+                                                                @disabled(! $isChecked)
+                                                            >
+                                                            @error("items.{$detail->id}.catatan_kondisi")
+                                                                <div class="invalid-feedback">{{ $message }}</div>
+                                                            @enderror
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
+                                    @endif
                                 @endforeach
                             </div>
                         </div>
@@ -476,6 +661,7 @@
         @endif
 
         const rows = Array.from(document.querySelectorAll('.batch-return-row'));
+        const unitRows = Array.from(document.querySelectorAll('.batch-unit-row'));
         const submitBtn = document.getElementById('btnSimpanBatchPengembalian');
 
         const syncBatchRows = () => {
@@ -495,6 +681,20 @@
                 row.style.opacity = isChecked ? '1' : '0.62';
             });
 
+            unitRows.forEach((row) => {
+                const checkbox = row.querySelector('.batch-unit-checkbox');
+                const controls = row.querySelectorAll('.batch-control');
+                const isChecked = !!(checkbox && checkbox.checked);
+
+                if (isChecked) checkedCount++;
+
+                controls.forEach((el) => {
+                    el.disabled = !isChecked;
+                });
+
+                row.style.opacity = isChecked ? '1' : '0.58';
+            });
+
             if (submitBtn) {
                 submitBtn.disabled = checkedCount === 0;
             }
@@ -505,6 +705,33 @@
             if (checkbox) {
                 checkbox.addEventListener('change', syncBatchRows);
             }
+        });
+
+        unitRows.forEach((row) => {
+            const checkbox = row.querySelector('.batch-unit-checkbox');
+            if (checkbox) {
+                checkbox.addEventListener('change', syncBatchRows);
+            }
+        });
+
+        document.querySelectorAll('.btn-group-check-all').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const did = btn.dataset.detailId;
+                document.querySelectorAll(`.batch-unit-checkbox[data-detail-id="${did}"]`).forEach((cb) => {
+                    cb.checked = true;
+                });
+                syncBatchRows();
+            });
+        });
+
+        document.querySelectorAll('.btn-group-uncheck-all').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const did = btn.dataset.detailId;
+                document.querySelectorAll(`.batch-unit-checkbox[data-detail-id="${did}"]`).forEach((cb) => {
+                    cb.checked = false;
+                });
+                syncBatchRows();
+            });
         });
 
         syncBatchRows();

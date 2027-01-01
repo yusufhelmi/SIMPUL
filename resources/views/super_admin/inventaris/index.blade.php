@@ -226,7 +226,7 @@
                         <th>Peruntukan</th>
                         <th>Kategori / Paket</th>
                         <th>Harga Sewa</th>
-                        <th>Stok Tersedia</th>
+                        <th>Stok (Tersedia / Total)</th>
                         <th>Kondisi</th>
                         <th class="text-end">Aksi</th>
                     </tr>
@@ -276,9 +276,14 @@
                                 @endif
                             </td>
                             <td class="text-nowrap">
-                                <span class="{{ $alat->stok_tersedia <= 0 ? 'fw-semibold text-danger' : '' }}">
-                                    {{ $alat->stok_tersedia }} {{ $satuanLabel }}
+                                @php
+                                    $unitTotal = $alat->units_count > 0 ? $alat->units_count : $alat->stok_total;
+                                    $unitTersedia = $alat->units_count > 0 ? $alat->units_tersedia_count : $alat->stok_tersedia;
+                                @endphp
+                                <span class="{{ $unitTersedia <= 0 ? 'fw-semibold text-danger' : 'fw-semibold' }}">
+                                    {{ $unitTersedia }} / {{ $unitTotal }}
                                 </span>
+                                <span class="small" style="color: var(--simpul-text-muted);">{{ $satuanLabel }}</span>
                             </td>
                             <td>
                                 <span class="simpul-admin-badge {{ $kondisiBadge['class'] }}">
@@ -287,6 +292,13 @@
                             </td>
                             <td class="text-end text-nowrap">
                                 <div class="d-inline-flex align-items-center gap-3">
+                                    <a
+                                        href="{{ route('super_admin.inventaris.units', $alat) }}"
+                                        class="btn btn-sm btn-simpul-outline py-1 px-2"
+                                        title="Kelola unit fisik {{ $alat->nama_alat }}"
+                                    >
+                                        <i class="bi bi-upc-scan me-1"></i>Kelola Unit
+                                    </a>
                                     <a
                                         href="{{ route('super_admin.inventaris.edit', $alat) }}"
                                         class="simpul-inv-action-edit"

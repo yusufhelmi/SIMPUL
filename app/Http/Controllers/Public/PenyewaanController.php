@@ -7,6 +7,7 @@ use App\Models\DetailPenyewaan;
 use App\Models\Keranjang;
 use App\Models\Peralatan;
 use App\Models\Penyewaan;
+use App\Models\UnitPeralatan;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -73,9 +74,13 @@ class PenyewaanController extends Controller
                 return true;
             }
 
+            $stokTersedia = $item->peralatan->units()->exists()
+                ? $item->peralatan->units()->where('status', 'tersedia')->count()
+                : (int) $item->peralatan->stok_tersedia;
+
             return $item->peralatan->kondisi === 'rusak'
-                || $item->peralatan->stok_tersedia <= 0
-                || $item->jumlah > $item->peralatan->stok_tersedia;
+                || $stokTersedia <= 0
+                || $item->jumlah > $stokTersedia;
         });
 
         if ($adaStokBermasalah) {
@@ -187,11 +192,18 @@ class PenyewaanController extends Controller
                         throw new RuntimeException('Tarif sewa belum ditentukan, hubungi admin untuk informasi penyewaan.');
                     }
 
-                    if ($peralatan->kondisi === 'rusak' || $peralatan->stok_tersedia < $item->jumlah) {
-                        $namaAlat = $peralatan->nama_alat ?? 'Peralatan';
-                        $stok = $peralatan->stok_tersedia ?? 0;
+                    $hasUnits = UnitPeralatan::where('peralatan_id', $peralatan->id)->exists();
+                    $stokTersedia = $hasUnits
+                        ? UnitPeralatan::where('peralatan_id', $peralatan->id)
+                            ->where('status', 'tersedia')
+                            ->lockForUpdate()
+                            ->count()
+                        : (int) $peralatan->stok_tersedia;
 
-                        throw new RuntimeException("Stok Alat Tidak Mencukupi: {$namaAlat} (tersedia {$stok} unit).");
+                    if ($peralatan->kondisi === 'rusak' || $stokTersedia < $item->jumlah) {
+                        $namaAlat = $peralatan->nama_alat ?? 'Peralatan';
+
+                        throw new RuntimeException("Stok Alat Tidak Mencukupi: {$namaAlat} (tersedia {$stokTersedia} unit).");
                     }
 
                     $totalBiaya += $item->jumlah * $peralatan->tarif_harian * $durasiHari;

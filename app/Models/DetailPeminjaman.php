@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DetailPeminjaman extends Model
 {
@@ -60,5 +61,13 @@ class DetailPeminjaman extends Model
     public function peralatan(): BelongsTo
     {
         return $this->belongsTo(Peralatan::class)->withTrashed();
+    }
+
+    /**
+     * Daftar unit fisik yang terikat pada baris detail peminjaman internal ini.
+     */
+    public function detailUnits(): HasMany
+    {
+        return $this->hasMany(DetailPeminjamanUnit::class, 'detail_peminjaman_id');
     }
 }

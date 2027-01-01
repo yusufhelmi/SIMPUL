@@ -256,6 +256,15 @@ class RekapitulasiController extends Controller
     ): array {
         if ($jenisLaporan === 'inventaris') {
             $rows = Peralatan::with('kategori')
+                ->withCount([
+                    'units as units_total_count',
+                    'units as units_tersedia_count' => fn ($q) => $q->where('status', 'tersedia'),
+                    'units as units_disewa_count' => fn ($q) => $q->where('status', 'disewa'),
+                    'units as units_dipinjam_count' => fn ($q) => $q->where('status', 'dipinjam'),
+                    'units as units_maintenance_count' => fn ($q) => $q->where('status', 'maintenance'),
+                    'units as units_rusak_count' => fn ($q) => $q->where('status', 'rusak'),
+                    'units as units_hilang_count' => fn ($q) => $q->where('status', 'hilang'),
+                ])
                 ->when(in_array($peruntukan, ['publik', 'internal'], true), fn ($query) => $query->where('peruntukan', $peruntukan))
                 ->when($tanggalMulai !== null, fn ($query) => $query->where(
                     'created_at',
@@ -270,8 +279,28 @@ class RekapitulasiController extends Controller
                 ->orderBy('nama_alat')
                 ->get();
 
-            $totalStok = (int) $rows->sum('stok_total');
-            $totalTersedia = (int) $rows->sum('stok_tersedia');
+            $totalStok = 0;
+            $totalTersedia = 0;
+            $totalDisewa = 0;
+            $totalDipinjam = 0;
+            $totalMaintenance = 0;
+            $totalRusak = 0;
+            $totalHilang = 0;
+
+            foreach ($rows as $alat) {
+                if ((int) $alat->units_total_count > 0) {
+                    $totalStok += (int) $alat->units_total_count;
+                    $totalTersedia += (int) $alat->units_tersedia_count;
+                    $totalDisewa += (int) $alat->units_disewa_count;
+                    $totalDipinjam += (int) $alat->units_dipinjam_count;
+                    $totalMaintenance += (int) $alat->units_maintenance_count;
+                    $totalRusak += (int) $alat->units_rusak_count;
+                    $totalHilang += (int) $alat->units_hilang_count;
+                } else {
+                    $totalStok += (int) $alat->stok_total;
+                    $totalTersedia += (int) $alat->stok_tersedia;
+                }
+            }
 
             return [
                 'rows' => $rows,
@@ -280,12 +309,21 @@ class RekapitulasiController extends Controller
                     'total_stok' => $totalStok,
                     'total_tersedia' => $totalTersedia,
                     'total_terpakai' => max(0, $totalStok - $totalTersedia),
+                    'total_disewa' => $totalDisewa,
+                    'total_dipinjam' => $totalDipinjam,
+                    'total_maintenance' => $totalMaintenance,
+                    'total_rusak' => $totalRusak,
+                    'total_hilang' => $totalHilang,
                 ],
             ];
         }
 
         if ($jenisLaporan === 'peminjaman') {
-            $rows = PeminjamanInternal::with(['user', 'detailPeminjamans.peralatan'])
+            $rows = PeminjamanInternal::with([
+                'user',
+                'detailPeminjamans.peralatan',
+                'detailPeminjamans.detailUnits.unitPeralatan',
+            ])
                 ->when($tanggalMulai !== null, fn ($query) => $query->whereDate('tanggal_pinjam', '>=', $tanggalMulai))
                 ->when($tanggalAkhir !== null, fn ($query) => $query->whereDate('tanggal_pinjam', '<=', $tanggalAkhir))
                 ->orderByDesc('tanggal_pinjam')
@@ -324,7 +362,11 @@ class RekapitulasiController extends Controller
                 'catatan_denda',
                 'status',
             ])
-            ->with(['user', 'detailPenyewaans.peralatan'])
+            ->with([
+                'user',
+                'detailPenyewaans.peralatan',
+                'detailPenyewaans.detailUnits.unitPeralatan',
+            ])
             ->when($tanggalMulai !== null, fn ($query) => $query->whereDate('tanggal_mulai', '>=', $tanggalMulai))
             ->when($tanggalAkhir !== null, fn ($query) => $query->whereDate('tanggal_mulai', '<=', $tanggalAkhir))
             ->orderByDesc('tanggal_mulai')

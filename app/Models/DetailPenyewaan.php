@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DetailPenyewaan extends Model
 {
@@ -53,5 +54,13 @@ class DetailPenyewaan extends Model
     public function peralatan(): BelongsTo
     {
         return $this->belongsTo(Peralatan::class)->withTrashed();
+    }
+
+    /**
+     * Daftar unit fisik yang terikat pada baris detail penyewaan ini.
+     */
+    public function detailUnits(): HasMany
+    {
+        return $this->hasMany(DetailPenyewaanUnit::class, 'detail_penyewaan_id');
     }
 }
