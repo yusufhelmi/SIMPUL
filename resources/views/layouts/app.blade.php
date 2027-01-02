@@ -6,6 +6,11 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Katalog Peralatan') — SIMPUL</title>
 
+    {{-- Favicon SIMPUL --}}
+    <link rel="icon" type="image/svg+xml" href="{{ asset('images/logo-simpul.svg') }}?v={{ filemtime(public_path('images/logo-simpul.svg')) }}">
+    <link rel="shortcut icon" href="{{ asset('images/logo-simpul.svg') }}?v={{ filemtime(public_path('images/logo-simpul.svg')) }}">
+    <link rel="apple-touch-icon" href="{{ asset('images/logo-simpul.svg') }}?v={{ filemtime(public_path('images/logo-simpul.svg')) }}">
+
     {{-- Google Fonts: Plus Jakarta Sans --}}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
