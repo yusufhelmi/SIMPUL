@@ -149,7 +149,7 @@
                 @endphp
                 <div class="col-12 col-md-6 col-lg-3">
                     <article class="simpul-equipment-card">
-                        <a href="{{ $detailUrl }}" class="simpul-equipment-thumb d-block">
+                        <a href="{{ $detailUrl }}" class="simpul-equipment-thumb">
                             <img
                                 src="{{ $item->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                                 alt="{{ $item->nama_alat }}"

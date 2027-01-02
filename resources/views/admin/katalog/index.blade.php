@@ -94,7 +94,7 @@
                 @endphp
                 <div class="col-12 col-md-6 col-xl-4">
                     <article class="simpul-equipment-card">
-                        <a href="{{ route('admin.katalog.show', $item) }}" class="simpul-equipment-thumb d-block">
+                        <a href="{{ route('admin.katalog.show', $item) }}" class="simpul-equipment-thumb">
                             <img
                                 src="{{ $item->gambar_url ?? asset('images/placeholder-peralatan.svg') }}"
                                 alt="{{ $item->nama_alat }}"

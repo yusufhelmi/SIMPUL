@@ -249,11 +249,11 @@
                         type="file"
                         id="gambar"
                         name="gambar"
-                        accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         class="form-control simpul-form-control @error('gambar') is-invalid @enderror"
                     >
                     <div class="form-text small" style="color: var(--simpul-text-muted);">
-                        Biarkan kosong jika tidak ingin mengganti foto. Format JPG, JPEG, atau PNG (maks. 2 MB).
+                        Biarkan kosong jika tidak ingin mengganti foto. Format JPG, JPEG, PNG, atau WEBP (maks. 4 MB, otomatis dioptimasi di Cloudinary).
                     </div>
                     @error('gambar')
                         <div class="invalid-feedback d-block">{{ $message }}</div>

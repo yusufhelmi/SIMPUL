@@ -8,6 +8,7 @@ use App\Models\Keranjang;
 use App\Models\KeranjangInternal;
 use App\Models\Peralatan;
 use App\Models\UnitPeralatan;
+use App\Services\CloudinaryService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -92,73 +93,92 @@ class InventarisController extends Controller
     /**
      * Menyimpan data peralatan baru.
      */
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, CloudinaryService $cloudinary): RedirectResponse
     {
         $validated = $request->validate(
             $this->rules(isUpdate: false),
             $this->messages()
         );
 
-        $file = $request->file('gambar');
-        $gambarData = base64_encode((string) file_get_contents($file->getRealPath()));
-        $gambarMime = $file->getMimeType() ?: 'image/jpeg';
-        $gambarNama = $file->hashName('peralatans');
+        if (! $cloudinary->isConfigured()) {
+            return back()
+                ->withInput()
+                ->withErrors(['gambar' => 'Konfigurasi Cloudinary belum diatur di environment server.']);
+        }
 
-        DB::transaction(function () use ($validated, $gambarData, $gambarMime, $gambarNama) {
-            $stokTersedia = (int) $validated['stok_tersedia'];
-            $stokTotalInput = $validated['stok_total'] ?? null;
-            $stokTotal = ($stokTotalInput !== null && $stokTotalInput !== '')
-                ? max($stokTersedia, (int) $stokTotalInput)
-                : $stokTersedia;
+        try {
+            $uploadResult = $cloudinary->uploadImage($request->file('gambar'));
+        } catch (Throwable $e) {
+            return back()
+                ->withInput()
+                ->withErrors(['gambar' => $e->getMessage()]);
+        }
 
-            $kodeAlat = trim((string) ($validated['kode_alat'] ?? ''));
-            if ($kodeAlat === '') {
-                $kodeAlat = $this->generateUniqueKodeAlat();
-            }
+        $gambarUrl = $uploadResult['url'];
+        $gambarPublicId = $uploadResult['public_id'];
 
-            $peruntukan = $validated['peruntukan'];
-            $satuan = trim((string) ($validated['satuan'] ?? ''));
-            if ($satuan === '') {
-                $satuan = 'unit';
-            }
+        try {
+            DB::transaction(function () use ($validated, $gambarUrl, $gambarPublicId) {
+                $stokTersedia = (int) $validated['stok_tersedia'];
+                $stokTotalInput = $validated['stok_total'] ?? null;
+                $stokTotal = ($stokTotalInput !== null && $stokTotalInput !== '')
+                    ? max($stokTersedia, (int) $stokTotalInput)
+                    : $stokTersedia;
 
-            $tarifHarian = null;
-            if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
-                $tarifHarian = (float) $validated['tarif_harian'];
-            }
+                $kodeAlat = trim((string) ($validated['kode_alat'] ?? ''));
+                if ($kodeAlat === '') {
+                    $kodeAlat = $this->generateUniqueKodeAlat();
+                }
 
-            $prefixKode = trim((string) ($validated['prefix_kode'] ?? ''));
-            $prefixKode = $prefixKode !== ''
-                ? strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $prefixKode))
-                : null;
+                $peruntukan = $validated['peruntukan'];
+                $satuan = trim((string) ($validated['satuan'] ?? ''));
+                if ($satuan === '') {
+                    $satuan = 'unit';
+                }
 
-            $peralatanBaru = Peralatan::create([
-                'kategori_id' => (int) $validated['kategori_id'],
-                'peruntukan' => $peruntukan,
-                'kode_alat' => $kodeAlat,
-                'prefix_kode' => $prefixKode,
-                'nama_alat' => trim($validated['nama_alat']),
-                'slug' => $this->generateUniqueSlug($validated['nama_alat']),
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'spesifikasi' => $validated['spesifikasi'] ?? null,
-                'stok_total' => $stokTotal,
-                'stok_tersedia' => $stokTersedia,
-                'satuan' => $satuan,
-                'tarif_harian' => $tarifHarian,
-                'kondisi' => $validated['kondisi'],
-                'gambar' => $gambarNama,
-                'gambar_data' => $gambarData,
-                'gambar_mime' => $gambarMime,
-            ]);
+                $tarifHarian = null;
+                if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
+                    $tarifHarian = (float) $validated['tarif_harian'];
+                }
 
-            $peralatanBaru->generateUnitBaru($stokTersedia, $prefixKode, $validated['kondisi'], 'tersedia');
+                $prefixKode = trim((string) ($validated['prefix_kode'] ?? ''));
+                $prefixKode = $prefixKode !== ''
+                    ? strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $prefixKode))
+                    : null;
 
-            $sisaNonTersedia = max(0, $stokTotal - $stokTersedia);
-            if ($sisaNonTersedia > 0) {
-                $statusSisa = $validated['kondisi'] === 'rusak' ? 'rusak' : 'maintenance';
-                $peralatanBaru->generateUnitBaru($sisaNonTersedia, $peralatanBaru->prefix_kode, $validated['kondisi'], $statusSisa);
-            }
-        });
+                $peralatanBaru = Peralatan::create([
+                    'kategori_id' => (int) $validated['kategori_id'],
+                    'peruntukan' => $peruntukan,
+                    'kode_alat' => $kodeAlat,
+                    'prefix_kode' => $prefixKode,
+                    'nama_alat' => trim($validated['nama_alat']),
+                    'slug' => $this->generateUniqueSlug($validated['nama_alat']),
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'spesifikasi' => $validated['spesifikasi'] ?? null,
+                    'stok_total' => $stokTotal,
+                    'stok_tersedia' => $stokTersedia,
+                    'satuan' => $satuan,
+                    'tarif_harian' => $tarifHarian,
+                    'kondisi' => $validated['kondisi'],
+                    'gambar' => null,
+                    'gambar_url' => $gambarUrl,
+                    'gambar_public_id' => $gambarPublicId,
+                    'gambar_data' => null,
+                    'gambar_mime' => null,
+                ]);
+
+                $peralatanBaru->generateUnitBaru($stokTersedia, $prefixKode, $validated['kondisi'], 'tersedia');
+
+                $sisaNonTersedia = max(0, $stokTotal - $stokTersedia);
+                if ($sisaNonTersedia > 0) {
+                    $statusSisa = $validated['kondisi'] === 'rusak' ? 'rusak' : 'maintenance';
+                    $peralatanBaru->generateUnitBaru($sisaNonTersedia, $peralatanBaru->prefix_kode, $validated['kondisi'], $statusSisa);
+                }
+            });
+        } catch (Throwable $e) {
+            $cloudinary->deleteImage($gambarPublicId);
+            throw $e;
+        }
 
         return redirect()
             ->route('super_admin.inventaris.index')
@@ -178,108 +198,135 @@ class InventarisController extends Controller
     /**
      * Memperbarui data peralatan.
      */
-    public function update(Request $request, Peralatan $peralatan): RedirectResponse
+    public function update(Request $request, Peralatan $peralatan, CloudinaryService $cloudinary): RedirectResponse
     {
         $validated = $request->validate(
             $this->rules(isUpdate: true, ignoreId: $peralatan->id),
             $this->messages()
         );
 
-        $gambarBaruData = null;
-        $gambarBaruMime = null;
-        $gambarBaruNama = null;
+        $gambarBaruUrl = null;
+        $gambarBaruPublicId = null;
+        $oldPublicId = null;
         $gambarLamaPath = null;
 
         if ($request->hasFile('gambar')) {
-            $file = $request->file('gambar');
-            $gambarBaruData = base64_encode((string) file_get_contents($file->getRealPath()));
-            $gambarBaruMime = $file->getMimeType() ?: 'image/jpeg';
-            $gambarBaruNama = $file->hashName('peralatans');
+            if (! $cloudinary->isConfigured()) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['gambar' => 'Konfigurasi Cloudinary belum diatur di environment server.']);
+            }
+
+            try {
+                $uploadResult = $cloudinary->uploadImage($request->file('gambar'));
+                $gambarBaruUrl = $uploadResult['url'];
+                $gambarBaruPublicId = $uploadResult['public_id'];
+            } catch (Throwable $e) {
+                return back()
+                    ->withInput()
+                    ->withErrors(['gambar' => $e->getMessage()]);
+            }
         }
 
-        DB::transaction(function () use ($peralatan, $validated, $gambarBaruData, $gambarBaruMime, $gambarBaruNama, &$gambarLamaPath) {
-            $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
+        try {
+            DB::transaction(function () use ($peralatan, $validated, $gambarBaruUrl, $gambarBaruPublicId, &$oldPublicId, &$gambarLamaPath) {
+                $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
-            $peruntukanBaru = $validated['peruntukan'];
-            if ($peruntukanBaru !== $lockedAlat->peruntukan) {
-                $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
-                    ->whereHas('penyewaan', function ($query) {
-                        $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
-                    })
-                    ->exists();
+                $peruntukanBaru = $validated['peruntukan'];
+                if ($peruntukanBaru !== $lockedAlat->peruntukan) {
+                    $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
+                        ->whereHas('penyewaan', function ($query) {
+                            $query->whereIn('status', ['menunggu_verifikasi', 'disetujui', 'berjalan']);
+                        })
+                        ->exists();
 
-                $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
-                    ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
-                    ->whereHas('peminjamanInternal', function ($query) {
-                        $query->where('status', 'dipinjam');
-                    })
-                    ->exists();
+                    $hasActivePeminjaman = $lockedAlat->detailPeminjamans()
+                        ->whereColumn('jumlah_dikembalikan', '<', 'jumlah')
+                        ->whereHas('peminjamanInternal', function ($query) {
+                            $query->where('status', 'dipinjam');
+                        })
+                        ->exists();
 
-                if ($hasActivePenyewaan || $hasActivePeminjaman) {
-                    throw ValidationException::withMessages([
-                        'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
-                    ]);
+                    if ($hasActivePenyewaan || $hasActivePeminjaman) {
+                        throw ValidationException::withMessages([
+                            'peruntukan' => 'Peruntukan alat tidak dapat diubah karena masih memiliki transaksi aktif yang belum selesai.',
+                        ]);
+                    }
                 }
+
+                $stokTersediaBaru = (int) $validated['stok_tersedia'];
+                $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
+                $stokTotalLama = (int) $lockedAlat->stok_total;
+
+                $stokTotalInput = $validated['stok_total'] ?? null;
+                if ($stokTotalInput !== null && $stokTotalInput !== '' && (int) $stokTotalInput !== $stokTotalLama) {
+                    $stokTotalBaru = max($stokTersediaBaru, (int) $stokTotalInput);
+                } else {
+                    $deltaStok = $stokTersediaBaru - $stokTersediaLama;
+                    $stokTotalBaru = max($stokTersediaBaru, $stokTotalLama + $deltaStok);
+                }
+
+                $namaAlatBaru = trim($validated['nama_alat']);
+                $slugBaru = $namaAlatBaru === $lockedAlat->nama_alat
+                    ? $lockedAlat->slug
+                    : $this->generateUniqueSlug($namaAlatBaru, $lockedAlat->id);
+
+                $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
+                $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
+
+                $peruntukan = $validated['peruntukan'];
+                $satuan = trim((string) ($validated['satuan'] ?? ''));
+                if ($satuan === '') {
+                    $satuan = 'unit';
+                }
+
+                $tarifHarian = null;
+                if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
+                    $tarifHarian = (float) $validated['tarif_harian'];
+                }
+
+                $dataUpdate = [
+                    'kategori_id' => (int) $validated['kategori_id'],
+                    'peruntukan' => $peruntukan,
+                    'kode_alat' => $kodeAlatBaru,
+                    'nama_alat' => $namaAlatBaru,
+                    'slug' => $slugBaru,
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'spesifikasi' => $validated['spesifikasi'] ?? null,
+                    'stok_total' => $stokTotalBaru,
+                    'stok_tersedia' => $stokTersediaBaru,
+                    'satuan' => $satuan,
+                    'tarif_harian' => $tarifHarian,
+                    'kondisi' => $validated['kondisi'],
+                ];
+
+                if ($gambarBaruUrl !== null && $gambarBaruPublicId !== null) {
+                    $oldPublicId = $lockedAlat->gambar_public_id;
+                    $gambarLamaPath = $lockedAlat->gambar;
+
+                    $dataUpdate['gambar'] = null;
+                    $dataUpdate['gambar_url'] = $gambarBaruUrl;
+                    $dataUpdate['gambar_public_id'] = $gambarBaruPublicId;
+                    $dataUpdate['gambar_data'] = null;
+                    $dataUpdate['gambar_mime'] = null;
+                }
+
+                $lockedAlat->update($dataUpdate);
+            });
+        } catch (Throwable $e) {
+            if ($gambarBaruPublicId !== null) {
+                $cloudinary->deleteImage($gambarBaruPublicId);
             }
+            throw $e;
+        }
 
-            $stokTersediaBaru = (int) $validated['stok_tersedia'];
-            $stokTersediaLama = (int) $lockedAlat->stok_tersedia;
-            $stokTotalLama = (int) $lockedAlat->stok_total;
-
-            $stokTotalInput = $validated['stok_total'] ?? null;
-            if ($stokTotalInput !== null && $stokTotalInput !== '' && (int) $stokTotalInput !== $stokTotalLama) {
-                $stokTotalBaru = max($stokTersediaBaru, (int) $stokTotalInput);
-            } else {
-                $deltaStok = $stokTersediaBaru - $stokTersediaLama;
-                $stokTotalBaru = max($stokTersediaBaru, $stokTotalLama + $deltaStok);
+        if ($gambarBaruPublicId !== null) {
+            if (! empty($oldPublicId) && $oldPublicId !== $gambarBaruPublicId) {
+                $cloudinary->deleteImage($oldPublicId);
             }
-
-            $namaAlatBaru = trim($validated['nama_alat']);
-            $slugBaru = $namaAlatBaru === $lockedAlat->nama_alat
-                ? $lockedAlat->slug
-                : $this->generateUniqueSlug($namaAlatBaru, $lockedAlat->id);
-
-            $kodeAlatInput = trim((string) ($validated['kode_alat'] ?? ''));
-            $kodeAlatBaru = $kodeAlatInput !== '' ? $kodeAlatInput : $lockedAlat->kode_alat;
-
-            $peruntukan = $validated['peruntukan'];
-            $satuan = trim((string) ($validated['satuan'] ?? ''));
-            if ($satuan === '') {
-                $satuan = 'unit';
+            if (! empty($gambarLamaPath) && Storage::disk('public')->exists($gambarLamaPath)) {
+                Storage::disk('public')->delete($gambarLamaPath);
             }
-
-            $tarifHarian = null;
-            if ($peruntukan === 'publik' && isset($validated['tarif_harian']) && $validated['tarif_harian'] !== '') {
-                $tarifHarian = (float) $validated['tarif_harian'];
-            }
-
-            $dataUpdate = [
-                'kategori_id' => (int) $validated['kategori_id'],
-                'peruntukan' => $peruntukan,
-                'kode_alat' => $kodeAlatBaru,
-                'nama_alat' => $namaAlatBaru,
-                'slug' => $slugBaru,
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'spesifikasi' => $validated['spesifikasi'] ?? null,
-                'stok_total' => $stokTotalBaru,
-                'stok_tersedia' => $stokTersediaBaru,
-                'satuan' => $satuan,
-                'tarif_harian' => $tarifHarian,
-                'kondisi' => $validated['kondisi'],
-            ];
-
-            if ($gambarBaruData !== null) {
-                $gambarLamaPath = $lockedAlat->gambar;
-                $dataUpdate['gambar'] = $gambarBaruNama;
-                $dataUpdate['gambar_data'] = $gambarBaruData;
-                $dataUpdate['gambar_mime'] = $gambarBaruMime;
-            }
-
-            $lockedAlat->update($dataUpdate);
-        });
-
-        if ($gambarBaruData !== null && ! empty($gambarLamaPath) && Storage::disk('public')->exists($gambarLamaPath)) {
-            Storage::disk('public')->delete($gambarLamaPath);
         }
 
         return redirect()
@@ -293,13 +340,14 @@ class InventarisController extends Controller
      * - Soft delete jika masih memiliki riwayat transaksi lama atau maintenance (pertahankan file gambar).
      * - Force delete beserta file gambar jika benar-benar tanpa riwayat.
      */
-    public function destroy(Peralatan $peralatan): RedirectResponse
+    public function destroy(Peralatan $peralatan, CloudinaryService $cloudinary): RedirectResponse
     {
         $gambarPathToDelete = null;
+        $publicIdToDelete = null;
         $statusHapus = null;
 
         try {
-            $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPathToDelete) {
+            $statusHapus = DB::transaction(function () use ($peralatan, &$gambarPathToDelete, &$publicIdToDelete) {
                 $lockedAlat = Peralatan::whereKey($peralatan->id)->lockForUpdate()->firstOrFail();
 
                 $hasActivePenyewaan = $lockedAlat->detailPenyewaans()
@@ -341,6 +389,7 @@ class InventarisController extends Controller
                 }
 
                 $gambarPathToDelete = $lockedAlat->gambar;
+                $publicIdToDelete = $lockedAlat->gambar_public_id;
                 $lockedAlat->units()->withTrashed()->forceDelete();
                 $lockedAlat->forceDelete();
 
@@ -378,8 +427,13 @@ class InventarisController extends Controller
                 ->with('error', 'Alat tidak dapat dihapus karena masih dalam transaksi aktif');
         }
 
-        if ($statusHapus === 'force_deleted' && ! empty($gambarPathToDelete) && Storage::disk('public')->exists($gambarPathToDelete)) {
-            Storage::disk('public')->delete($gambarPathToDelete);
+        if ($statusHapus === 'force_deleted') {
+            if (! empty($publicIdToDelete)) {
+                $cloudinary->deleteImage($publicIdToDelete);
+            }
+            if (! empty($gambarPathToDelete) && Storage::disk('public')->exists($gambarPathToDelete)) {
+                Storage::disk('public')->delete($gambarPathToDelete);
+            }
         }
 
         return redirect()
@@ -420,8 +474,8 @@ class InventarisController extends Controller
                 : ['required', 'integer', 'gt:0'],
             'kondisi' => ['required', Rule::in(['baik', 'perlu_perawatan', 'rusak'])],
             'gambar' => $isUpdate
-                ? ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048']
-                : ['required', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+                ? ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096']
+                : ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:4096'],
         ];
     }
 

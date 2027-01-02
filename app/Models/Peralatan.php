@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\CloudinaryService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -33,6 +34,8 @@ class Peralatan extends Model
         'tarif_harian',
         'kondisi',
         'gambar',
+        'gambar_url',
+        'gambar_public_id',
         'gambar_data',
         'gambar_mime',
     ];
@@ -85,10 +88,18 @@ class Peralatan extends Model
     }
 
     /**
-     * Get the image URL served via Laravel route, or null when no image exists.
+     * Get the resolved photo URL:
+     * 1) Cloudinary secure URL (optimized with f_auto,q_auto,w_800,c_limit)
+     * 2) Legacy MySQL/storage route /gambar-alat/{id}
+     * 3) null (placeholder shown by view)
      */
     public function getGambarUrlAttribute(): ?string
     {
+        $rawCloudinaryUrl = $this->attributes['gambar_url'] ?? null;
+        if (! empty($rawCloudinaryUrl)) {
+            return CloudinaryService::optimizedUrl((string) $rawCloudinaryUrl, 800);
+        }
+
         $hasDatabaseImage = ! empty($this->gambar_data);
         $hasStorageFile = ! $hasDatabaseImage
             && ! empty($this->gambar)
@@ -102,6 +113,14 @@ class Peralatan extends Model
         }
 
         return null;
+    }
+
+    /**
+     * Alias accessor foto_url yang memakai resolusi gambar_url yang sama.
+     */
+    public function getFotoUrlAttribute(): ?string
+    {
+        return $this->getGambarUrlAttribute();
     }
 
     /**

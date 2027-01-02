@@ -271,12 +271,12 @@
                         type="file"
                         id="gambar"
                         name="gambar"
-                        accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                        accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
                         class="form-control simpul-form-control @error('gambar') is-invalid @enderror"
                         required
                     >
                     <div class="form-text small" style="color: var(--simpul-text-muted);">
-                        Format JPG, JPEG, atau PNG. Maksimal 2 MB.
+                        Format JPG, JPEG, PNG, atau WEBP. Maksimal 4 MB (otomatis dioptimasi di Cloudinary).
                     </div>
                     @error('gambar')
                         <div class="invalid-feedback d-block">{{ $message }}</div>

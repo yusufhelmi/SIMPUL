@@ -7,6 +7,7 @@ use App\Models\DetailPenyewaanUnit;
 use App\Models\Penyewaan;
 use App\Models\Peralatan;
 use App\Models\UnitPeralatan;
+use App\Services\ImageCompressionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -837,14 +838,13 @@ class VerifikasiTransaksiController extends Controller
      */
     private function buildKwitansiPayload($file): array
     {
-        $rawName = basename((string) $file->getClientOriginalName());
-        $cleanName = preg_replace('/[^A-Za-z0-9._-]/', '_', $rawName) ?: ('kwitansi_'.now()->format('YmdHis'));
+        $compressed = (new ImageCompressionService())->compressForDatabase($file);
 
         return [
-            'kwitansi_nama' => substr($cleanName, 0, 255),
-            'kwitansi_mime' => $file->getMimeType() ?: 'application/octet-stream',
-            'kwitansi_size' => (int) $file->getSize(),
-            'kwitansi_data' => base64_encode((string) file_get_contents($file->getRealPath())),
+            'kwitansi_nama' => $compressed['name'],
+            'kwitansi_mime' => $compressed['mime'],
+            'kwitansi_size' => $compressed['size'],
+            'kwitansi_data' => $compressed['data'],
             'kwitansi_uploaded_at' => now(),
             'kwitansi_uploaded_by' => Auth::id(),
         ];

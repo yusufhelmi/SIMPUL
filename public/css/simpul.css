@@ -672,16 +672,22 @@ body.simpul-app-body {
 .simpul-equipment-thumb {
     width: 100%;
     aspect-ratio: 4 / 3;
-    background-color: var(--simpul-hero-bg);
+    background-color: var(--simpul-surface);
     border-bottom: 1px solid var(--simpul-callout-border);
+    padding: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     overflow: hidden;
 }
 
 .simpul-equipment-thumb img {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
+    object-position: center;
     display: block;
+    border-radius: 8px;
 }
 
 .simpul-equipment-body {
